@@ -173,31 +173,25 @@ def api_preview() -> Response:
                 "pages": artifact.pages,
                 "metadata": metadata,
             })
-        if language:
+        if language or is_probably_textual(mime):
             content, has_more, next_offset, total_size = read_text_preview(target, offset=offset, length=length)
-            return jsonify({
-                "type": "code",
-                "language": language,
+            after_read = target.stat()
+            if (after_read.st_size, after_read.st_mtime_ns) != (stat_info.st_size, stat_info.st_mtime_ns):
+                return jsonify({"error": "The file changed while reading. Reload the preview.", "code": "preview-changed"}), 409
+            payload = {
+                "type": "code" if language else "text",
                 "content": content,
                 "has_more": has_more,
                 "next_offset": next_offset,
                 "offset": offset,
                 "total_size": total_size,
+                "revision": f"{stat_info.st_size}:{stat_info.st_mtime_ns}",
                 "metadata": metadata,
                 "mime": mime,
-            })
-        if is_probably_textual(mime):
-            content, has_more, next_offset, total_size = read_text_preview(target, offset=offset, length=length)
-            return jsonify({
-                "type": "text",
-                "content": content,
-                "has_more": has_more,
-                "next_offset": next_offset,
-                "offset": offset,
-                "total_size": total_size,
-                "metadata": metadata,
-                "mime": mime,
-            })
+            }
+            if language:
+                payload["language"] = language
+            return jsonify(payload)
         file_url = url_for("api.api_file", path=rel, v=cache_bust, _external=False)
         if mime.startswith("image/"):
             return jsonify({

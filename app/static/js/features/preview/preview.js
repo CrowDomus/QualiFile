@@ -14,6 +14,7 @@ import { warnDiagnostic } from '../../shared/diagnostics.js';
 import { normalizePath } from '../../shared/paths.js';
 import { attachPdfFrame } from './pdf_frame.js';
 import { canAnnotatePreview, launchPreviewAnnotation } from './annotation_launch.js';
+import { mountTextReader } from './text_reader.js';
 
 export { launchSelectedAnnotations } from './annotation_launch.js';
 
@@ -49,6 +50,7 @@ let imageResizeObserver = null;
 let resizeTimer = null;
 let previewLoadingOperation = null;
 let disposePdfFrame = null;
+let disposeTextReader = null;
 let annotationOpening = false;
 
 if (clearButton) {
@@ -145,11 +147,16 @@ window.addEventListener('resize', () => {
 });
 
 export async function showPreview(item) {
+  disposeTextReader?.();
+  disposeTextReader = null;
   if (!container || !item || item.is_dir) {
     clearPreview();
     return;
   }
-  if (previewLoadingOperation) {
+  // Retire tools for the previous file before waiting on a different document.
+  if (previewState && previewState.item?.path !== item.path) {
+    clearPreview();
+  } else if (previewLoadingOperation) {
     previewLoadingOperation.cancel({ silent: true });
   }
   const label = item.displayName || item.name || 'Selected file';
@@ -191,6 +198,10 @@ export async function showPreview(item) {
 }
 
 export function clearPreview() {
+  // A slow document must not reappear after clearing a selection or changing filters.
+  previewLoadingOperation?.cancel({ silent: true });
+  disposeTextReader?.();
+  disposeTextReader = null;
   disposePdfFrame?.();
   disposePdfFrame = null;
   if (!container) return;
@@ -222,6 +233,8 @@ export function releasePreviewForPaths(paths) {
 
 /** Dispatch preview rendering based on detected type. */
 function renderPreview(data, item) {
+  disposeTextReader?.();
+  disposeTextReader = null;
   disposePdfFrame?.();
   disposePdfFrame = null;
   if (!container) return;
@@ -303,6 +316,7 @@ function renderMetadata(metadata = {}) {
 }
 
 function updatePreviewTitle(name) {
+  document.dispatchEvent(new Event('qualifile:preview-changed'));
   if (!previewNameLabel) return;
   const value = name || '';
   previewNameLabel.textContent = value;
@@ -334,6 +348,7 @@ function updatePreviewMetaBadges(item) {
 
 async function refreshPreviewMeta(item) {
   if (!item?.path) return;
+  const target = previewState;
   const next = { ...item };
   try {
     const response = await fetchNotes(item.path);
@@ -345,10 +360,10 @@ async function refreshPreviewMeta(item) {
     // Non-blocking: errors here shouldn't break the preview pane
     warnDiagnostic('PreviewNoteMetadataRefreshFailure', error);
   }
-  if (previewState) {
-    previewState.item = { ...previewState.item, ...next };
-  }
+  if (!target || target !== previewState) return;
+  previewState.item = { ...previewState.item, ...next };
   updatePreviewMetaBadges(next);
+  document.dispatchEvent(new Event('qualifile:preview-changed'));
 }
 
 function buildTagDots(item) {
@@ -526,12 +541,12 @@ function toggleMetadata() {
 
 /** Render textual previews with pagination. */
 function renderText(data, item) {
-  const region = createPreviewRegion({ scrollable: true });
-  const pre = document.createElement('pre');
-  pre.className = 'preview-text-block';
-  pre.textContent = data.content || '';
-  pre.setAttribute('aria-live', 'polite');
-  region.appendChild(pre);
+  const reader = mountTextReader(getPreviewBody(), {
+    path: item.path,
+    data,
+    contentClass: 'preview-text-block',
+  });
+  disposeTextReader = reader.dispose;
   const externalButton = document.createElement('button');
   externalButton.className = 'btn btn-sm btn-outline-secondary mt-3';
   externalButton.type = 'button';
@@ -549,19 +564,12 @@ function renderText(data, item) {
 
 /** Render syntax-highlighted source previews. */
 function renderCode(data, item) {
-  const language = String(data.language || 'plain').toLowerCase();
-  const languageClass = `language-${language}`;
-  const region = createPreviewRegion({ scrollable: true });
-  const pre = document.createElement('pre');
-  pre.className = `preview-code-block ${languageClass}`;
-  pre.dataset.language = language;
-  pre.setAttribute('aria-live', 'polite');
-  const code = document.createElement('code');
-  code.className = languageClass;
-  code.textContent = data.content || '';
-  pre.appendChild(code);
-  region.appendChild(pre);
-  highlightCodeBlock(code);
+  const reader = mountTextReader(getPreviewBody(), {
+    path: item.path,
+    data,
+    contentClass: 'preview-code-block',
+  });
+  disposeTextReader = reader.dispose;
   setupContentWheelZoom();
 }
 
@@ -639,17 +647,6 @@ function renderImage(data, item) {
   setupImageControls(img);
   enableImagePanning(wrapper, img);
   setupImageWheelZoom(wrapper, img);
-}
-
-/** Highlight a code block with Prism.js when available. */
-function highlightCodeBlock(codeElement) {
-  const prism = window.Prism;
-  if (!prism || typeof prism.highlightElement !== 'function') return;
-  try {
-    prism.highlightElement(codeElement);
-  } catch (error) {
-    warnDiagnostic('SyntaxHighlightFailure', error);
-  }
 }
 
 /** Open the current previewed file using the system handler. */

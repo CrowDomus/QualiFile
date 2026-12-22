@@ -11,7 +11,6 @@ from app.portable.startup_shared.browser_pref import StartupPrefs, save_prefs
 from app.portable.startup_shared.constants import STAGES
 
 from .win32_api import (
-    CW_USEDEFAULT,
     MB_ICONERROR,
     MB_OK,
     PBM_SETMARQUEE,
@@ -26,6 +25,7 @@ from .win32_api import (
     WM_CREATE,
     WM_CTLCOLORSTATIC,
     WM_DESTROY,
+    WM_NOTIFY,
     WM_SIZE,
     WM_TIMER,
     WS_OVERLAPPEDWINDOW,
@@ -33,14 +33,17 @@ from .win32_api import (
     WS_THICKFRAME,
     WS_VISIBLE,
     WNDPROC,
+    center_on_work_area,
     create_window,
     destroy_window,
     get_dpi_for_window,
+    high_contrast_enabled,
     init_common_controls,
     invalidate_rect,
     kill_timer,
     load_app_icon,
     last_error_message,
+    message_box,
     message_loop,
     post_message,
     post_quit_message,
@@ -57,6 +60,7 @@ from .win32_api import (
 from .win32_view import (
     create_controls,
     dispose_resources,
+    handle_button_paint,
     handle_prompt_submit,
     handle_static_paint,
     layout,
@@ -127,7 +131,7 @@ class WindowHandle:
 class DialogConfig:
     title: str
     width: int = 560
-    height: int = 260
+    height: int = 332
     resizable: bool = False
 
 
@@ -184,6 +188,8 @@ class Win32Dialog:
         self._controls: dict[str, int] = {}
         self._fonts: dict[str, int] = {}
         self._header_brush: int | None = None
+        self._rule_brush: int | None = None
+        self._high_contrast = False
         self._prompt_mode = False
         self._current_stage = STAGES[0]
         self._status = "Starting"
@@ -206,10 +212,21 @@ class Win32Dialog:
         self._error_message: str | None = None
         self._scale = max(0.75, float(get_dpi_for_window(None)) / 96.0)
         self._colors = {
-            "header_bg": _color_ref(0, 150, 136),
+            "header_bg": _color_ref(16, 30, 49),
             "header_text": _color_ref(255, 255, 255),
-            "text_main": _color_ref(30, 30, 30),
-            "accent": _color_ref(0, 150, 136),
+            "header_detail": _color_ref(130, 228, 213),
+            "text_main": _color_ref(16, 33, 56),
+            "text_detail": _color_ref(70, 91, 117),
+            "accent": _color_ref(0, 124, 114),
+            "accent_hover": _color_ref(0, 104, 96),
+            "accent_pressed": _color_ref(0, 87, 79),
+            "rule": _color_ref(218, 227, 238),
+            "border": _color_ref(179, 197, 218),
+            "surface": _color_ref(255, 255, 255),
+            "hover": _color_ref(239, 246, 250),
+            "settings_bg": _color_ref(35, 54, 77),
+            "settings_hover": _color_ref(49, 72, 98),
+            "error": _color_ref(174, 42, 52),
         }
         self._dialog_id = hex(id(self))
 
@@ -221,15 +238,18 @@ class Win32Dialog:
         if not self.config.resizable:
             style &= ~WS_THICKFRAME
             style &= ~WS_MAXIMIZEBOX
+        self._high_contrast = high_contrast_enabled()
+        width, height = self._px(self.config.width), self._px(self.config.height)
+        left, top = center_on_work_area(width, height)
         hwnd = create_window(
             "QualiFileSPD",
             self.config.title,
             style,
             0,
-            CW_USEDEFAULT,
-            CW_USEDEFAULT,
-            self._px(self.config.width),
-            self._px(self.config.height),
+            left,
+            top,
+            width,
+            height,
         )
         self.handle = WindowHandle(hwnd=hwnd)
         self._log_context("window_created")
@@ -272,15 +292,6 @@ class Win32Dialog:
         if self._state_label != label:
             self._state_label = label
             self._log_line(f"SPD: state={label}")
-            subtitle_map = {
-                "prompt": "Choose browser",
-                "starting": "Starting...",
-                "ready": "Ready",
-                "error": "Error",
-            }
-            subtitle = subtitle_map.get(label)
-            if subtitle and "subtitle" in self._controls:
-                set_text(self._controls["subtitle"], subtitle)
 
     def _handle_wndproc_error(self, context: str, exc: Exception, hwnd: int | None) -> None:
         err = last_error_message()
@@ -355,6 +366,15 @@ class Win32Dialog:
         self._view_mode = view
         if view != "settings":
             self._set_state(view)
+        if "subtitle" in self._controls:
+            subtitle = {
+                "prompt": "Launch options",
+                "starting": "Starting up",
+                "ready": "Ready",
+                "error": "Startup error",
+                "settings": "Startup settings",
+            }
+            set_text(self._controls["subtitle"], subtitle.get(view, "Starting up"))
         if view == "settings":
             show_prompt_controls(self, False)
             show_startup_controls(self, False)
@@ -374,6 +394,9 @@ class Win32Dialog:
             show_settings_controls(self, False)
             show_startup_controls(self, False)
             set_ready_controls(self, True)
+            if self._ready_info and "ready_info" in self._controls:
+                # Readiness may have arrived while the settings view was open.
+                set_text(self._controls["ready_info"], ready_text(self._ready_info))
             if "settings_btn" in self._controls:
                 show_control(self._controls["settings_btn"], True)
         elif view == "error":
@@ -455,6 +478,12 @@ class Win32Dialog:
                 lambda ctx, exc: self._handle_nonfatal_wndproc_error(ctx, exc),
             )
             return 0
+        if msg == WM_NOTIFY and lparam and not self._high_contrast:
+            try:
+                return handle_button_paint(self, wparam, lparam)
+            except Exception:
+                # Returning zero restores native painting without affecting startup.
+                return 0
         if msg == WM_SIZE:
             ok = safe_callback(
                 "WM_SIZE",
@@ -641,7 +670,7 @@ class Win32Dialog:
             if not self._ensure_controls(("prompt_label", "prompt_combo", "prompt_remember", "prompt_launch", "prompt_cancel")):
                 return
             browsers = payload.get("browsers", [])
-            message = payload.get("message") or "Choose browser before startup:"
+            message = payload.get("message") or "Choose a browser"
             self._prompt_browsers = [entry for entry in browsers if isinstance(entry, BrowserEntry)]
             populate_browsers(self, "prompt_combo", self._prompt_browsers)
             prompt_label = self._controls.get("prompt_label")
@@ -661,9 +690,6 @@ class Win32Dialog:
                 status_handle = self._controls.get("status")
                 if status_handle:
                     set_text(status_handle, "Ready")
-                ready_info = self._controls.get("ready_info")
-                if ready_info:
-                    set_text(ready_info, ready_text(info))
                 self._apply_view("ready")
                 progress = self._controls.get("progress")
                 if progress:
@@ -727,7 +753,7 @@ class Win32Dialog:
 
 
 def ready_text(info: ReadyInfo) -> str:
-    return f"URL: {info.url or 'n/a'}"
+    return f"{info.url or 'Address unavailable'}\r\n\r\nClosing this window keeps QualiFile running."
 
 
 __all__ = [

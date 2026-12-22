@@ -38,6 +38,7 @@
         <li><a href="#installation-launch">Installation &amp; launch</a></li>
         <li><a href="#workspace-tour">Workspace tour</a></li>
         <li><a href="#projects-tour">Projects tour</a></li>
+        <li><a href="#calendar">Calendar</a></li>
         <li><a href="#actions-reference">Actions reference</a></li>
         <li><a href="#bulk-file-workflows">Rename and duplicate files</a></li>
         <li><a href="#annotation-editor">Image and PDF annotations</a></li>
@@ -53,7 +54,7 @@
       <article id="tutorial">
         <section id="intro">
           <h1>QualiFile User Tutorial</h1>
-          <p>This guide is a complete, offline manual for every user-visible feature in QualiFile. It is designed for regulated documentation work: everything is local-only, operations are contained to your chosen root folder, and actions are clearly reported.</p>
+          <p>This guide is an offline manual for QualiFile. File operations are contained to your chosen root folder and actions are clearly reported. Optional connected features, including Outlook calendar, use the services you explicitly connect.</p>
           <div class="callout">
             <strong>Local-first:</strong> QualiFile runs a local server bound to <code>127.0.0.1</code>. It does not access external networks for file operations. Your browser is only a UI for the local service.
           </div>
@@ -65,6 +66,7 @@
                 <li><strong>Workspace</strong>: the file browser with folder tree, list/grid, and preview.</li>
                 <li><strong>Projects</strong>: task &amp; note tracking with optional timeline view.</li>
                 <li><strong>Sync Manager</strong>: bulk Git Sync status and actions across rooted projects.</li>
+                <li><strong>Calendar</strong>: local tasks and events alongside Outlook calendars, with notes and document links.</li>
                 <li><strong>Tags</strong> and <strong>Notes</strong>: metadata stored alongside files/folders.</li>
               </ul>
             </div>
@@ -105,7 +107,8 @@
           </ul>
           <h3>Startup Progress Dialog (portable)</h3>
           <ul>
-            <li>Shows startup stages and browser selection (if configured).</li>
+            <li>At <strong>Choose a browser</strong>, select a detected browser or use the system default. Select <strong>Remember this browser</strong> to keep the choice, then press <strong>Start</strong>.</li>
+            <li>The startup window shows progress until the local server is ready. Use <strong>Settings</strong> to review launch preferences. A startup error stays visible for troubleshooting.</li>
             <li>Uses safe, detected browsers only; no arbitrary executable paths.</li>
           </ul>
           <p class="see-also">See also: <a href="#diagnostics-support">Diagnostics &amp; support</a> for logs, and <a href="#troubleshooting">Troubleshooting</a> for common startup issues.</p>
@@ -113,6 +116,10 @@
 
         <section id="workspace-tour">
           <h2>Workspace tour</h2>
+          <h3>Choose a working view</h3>
+          <p>Use <strong>Browse</strong> for the folder tree, list and preview. Switch to <strong>Review</strong> for a larger preview with the file list alongside it. Use <strong>Files</strong> for a wide table, then choose the columns you need from Actions. Browse restores your working layout. The Layout menu still controls individual panes.</p>
+          <p>Use the project switcher and folder path to navigate. The stars beside the path and the preview pin folders and files in the current workspace. Expand Recently opened to return to a document. Choose a file type above the list, combine it with tags or Advanced filters, and use Clear filters to start over.</p>
+          <p>The arrows in Preview step through files in the filtered list. Open Notes or History below the preview to inspect the selected file. History is available for supported files. Open the full dialog to edit notes or review a version before restoring it.</p>
           <p>The Workspace is the main file-management screen with three panes: Folders (left), Files (middle), and Preview (right).</p>
 
           <h3 id="workspace-navigation">Navigation &amp; toolbar</h3>
@@ -177,6 +184,7 @@
           <ul>
             <li>Preview supported file types (PDF, PNG, JPG, TXT, source code).</li>
             <li>Code syntax highlighting follows the selected app theme (Light, Light+, Dark, Dark+).</li>
+            <li>Scroll inside text and code previews to read the complete file. Additional content loads as you approach the bottom, with progress and a retry action if loading fails. Long lines can be scrolled horizontally. The same reader is available in fullscreen and multiple-file previews.</li>
             <li>Buttons: Open file, Notes, Fullscreen, Show/Hide details, Clear. Fullscreen has a colored highlight for easier access.</li>
             <li>Metadata panel includes type, size, modified/created, validation state, and full path.</li>
             <li>Image controls: zoom, rotate, reset, annotate.</li>
@@ -188,7 +196,8 @@
 
         <section id="projects-tour">
           <h2>Projects tour</h2>
-          <p>The Projects view manages projects, tasks, and notes, plus an optional timeline.</p>
+          <p>In <strong>By project</strong>, pick a project on the left. Overview brings its tasks and notes together. Use the star to pin frequent projects. The Tasks, Notes, Documents and Timeline tabs keep the same project in view. Documents lets you browse a linked folder and reveal the selected file in Workspace.</p>
+          <p>Use <strong>My day</strong> to check deadlines across projects. In <strong>Board</strong>, drag a task to another status column to update it. Choose <strong>Classic</strong> for the original table, column controls and project panes described below.</p>
 
           <h3>Projects toolbar</h3>
           <ul>
@@ -284,6 +293,60 @@
             <li>Use tag dots or full tag labels in the Files pane.</li>
           </ul>
           <p class="see-also">See also: <a href="#settings-tags">Settings -> Tags &amp; categories</a>.</p>
+        </section>
+
+        <section id="calendar">
+          <h2>Calendar</h2>
+          <p>Open <strong>Calendar</strong> below <strong>Workspace</strong> in the application navigation. Use Day, Week, Month or Agenda to browse local and connected calendars. Show or hide calendars individually and select an entry to inspect its details. Search and project filters help you focus on relevant work.</p>
+          <h3>Local calendars</h3>
+          <p>Open <strong>Calendars</strong> or <strong>Add calendar</strong>, choose <strong>Local calendar</strong>, enter a name and color, then select <strong>Create calendar</strong>. No Microsoft account, ICS link or internet connection is required. Local calendars appear alongside Outlook calendars. You can create several calendars and show or hide each one independently.</p>
+          <p>Select <strong>New item</strong> and choose a local calendar under <strong>Save to</strong>. Set <strong>Item type</strong> to Meeting or Task. Give it a title and dates, then add a description, location, personal notes or priority as needed. Use <strong>Link document</strong> to add several workspace files. The optional project selector accepts one project per entry. Leave it empty for independent planning. Open a saved task to use <strong>Mark complete</strong> or <strong>Mark incomplete</strong>.</p>
+          <p>Local entries belong to your QualiFile profile and remain available after changing workspace or restarting the application. They do not send invitations or reminders and do not synchronize to Outlook. Local tasks are calendar entries, separate from tasks in the Projects page. Removing a local calendar also removes its entries after confirmation, without deleting linked files or projects.</p>
+          <h3>Adjust the display</h3>
+          <p>Open <strong>Settings &gt; Calendar</strong> to choose the first and last displayed hour, a Normal or Compact time grid, and the month meeting style. <strong>Colored dots</strong> is the default month style. Choose <strong>Filled blocks</strong> for more visible meeting colors. Weekends are hidden by default. Enable <strong>Show weekends</strong> here or in the calendar sidebar. Save Preferences to keep changes made in Settings.</p>
+          <p>The default time range covers the full day. Scroll to earlier or later hours when needed, or select Compact to fit more hours on screen. The calendar fills the available height and adjusts when the window changes size. Nearby weeks load in the background so that already loaded meetings appear immediately while navigating. A distant date can still require synchronization, and published ICS calendars remain limited to the dates supplied by Outlook.</p>
+          <p>Display preferences are saved in this browser. They do not change meeting times or the source calendar. Moving the browser between screens automatically adjusts the application layout and pane sizes. On narrow screens, workspace panes stack vertically and remain accessible by scrolling. The preferred pane proportions return when enough width is available.</p>
+          <h3>Choose a connection</h3>
+          <p>Open <strong>Calendars</strong> and choose <strong>ICS subscription</strong> for a published Outlook calendar in permanent consultation mode, or <strong>Outlook connection</strong> for Microsoft sign-in with optional editing. Both types can appear together with your local calendars.</p>
+          <h3>Add an ICS subscription</h3>
+          <ol>
+            <li>In Outlook on the web, open Settings, Calendar, Shared calendars, then Publish a calendar. Select the calendar and the level of detail allowed by your organization.</li>
+            <li>Copy the private <strong>ICS</strong> link, not the HTML link.</li>
+            <li>In QualiFile, choose ICS subscription, enter a name and the link, then choose the calendar's time zone for events without a specified zone.</li>
+            <li>Add the subscription and verify its synchronization status. Repeat for your second calendar.</li>
+          </ol>
+          <p>No Microsoft application client ID or Outlook desktop installation is needed for this mode. Keep publication links private because anyone holding one can read the published information. QualiFile stores links with Windows encryption. You can replace a link in its connection settings if it is revoked.</p>
+          <p>Subscriptions refresh periodically while QualiFile runs. Their published time range and level of detail are controlled by Outlook. Meetings, replies and invitations remain editable in Outlook only. Local QualiFile notes, colors, project associations and document links remain available. If a feed cannot update, the previous cached events remain visible with an error status.</p>
+          <p>Calendar notices have a close button on the right and disappear after ten seconds. Hovering over a notice or focusing its controls pauses this delay. Dismissing a notice does not resolve its cause. Connection problems remain visible in the affected calendar's status so you can review them later.</p>
+          <p>If QualiFile reports that calendar time zone data is unavailable, its installation is incomplete. Update the application dependencies and restart the service, or use a complete portable package. Changing a valid time zone will not resolve this installation problem.</p>
+          <h3>Connect through Microsoft sign-in</h3>
+          <p>The Outlook connection requires a Microsoft Entra application registration and a professional Microsoft account with an accessible Outlook mailbox. An application administrator may need to approve access under your organization's policy. The application client ID is public configuration, not a password. Never enter or distribute a client secret.</p>
+          <ol>
+            <li>Open the calendar account settings and enter the approved Microsoft application client ID.</li>
+            <li>Connect an account and complete sign-in in the Microsoft browser window.</li>
+            <li>Connect the second account separately, choosing the intended account in Microsoft's account selector.</li>
+            <li>Select the calendars to display. The calendar reports synchronization and connection problems next to the affected account.</li>
+          </ol>
+          <p>Connections belong to your QualiFile profile, independently of the current workspace. Sign-in credentials and subscription links are protected for the current Windows user. Moving a portable application to another computer or Windows account requires signing in or entering the private subscription links again.</p>
+          <h3>Consultation first</h3>
+          <p>Microsoft-connected accounts start in consultation mode. <strong>Allow changes in Outlook</strong> is an individual account setting for those accounts. Enable it only when you want QualiFile to create, modify or respond to events in that account. Microsoft may request additional consent. If your organization refuses, you can continue consulting the calendar when read access is available. ICS subscriptions always remain read-only and do not expose this switch.</p>
+          <p>Turning this option off blocks future Outlook changes from QualiFile. It does not undo changes already sent. Notes, project associations, document links and local colors remain available in consultation mode.</p>
+          <h3>Meetings and recurring series</h3>
+          <p>With writing enabled and permission on the selected calendar, create a meeting, edit its details, adjust its time or respond to an invitation. Check the destination account, participants and dates before sending. Invitations, cancellations and meeting updates can notify participants. Teams meeting creation is available only when the account and calendar support it.</p>
+          <p>For a recurring meeting, choose whether the action concerns one occurrence or the complete series. QualiFile does not offer a separate "this and following occurrences" action. Changes made in Outlook while you are editing can require reloading the event before saving.</p>
+          <p>Existing meeting descriptions are preserved. Use <strong>Open in Outlook</strong> to change rich text or online meeting information. Descriptions for new meetings can be entered directly in QualiFile.</p>
+          <h3>Colors, notes and preparation</h3>
+          <p>Local colors can apply to an event or its series without changing Outlook. An occurrence can have its own local color. Outlook categories are a separate option requiring the appropriate Microsoft permissions and writing enabled. Existing categories are preserved.</p>
+          <p>Personal notes, project associations and document links stay in QualiFile. They are not attached to invitations or uploaded to Microsoft. If a linked file becomes unavailable, locate it in its workspace before opening it. Availability information for other people depends on the permissions granted by their organization. Unknown availability does not mean that the person is free.</p>
+          <h3>Synchronization and offline use</h3>
+          <p>Cached events appear first. QualiFile refreshes connected calendars in the background while its service runs, and you can request an update manually. Synchronization pauses when the service stops. Outlook changes require a network connection. Offline drafts remain local and are never sent automatically after reconnection.</p>
+          <p>The calendar does not require Outlook desktop to be installed. Local calendars work offline. Initial Microsoft sign-in and remote synchronization require internet access. Local entries, calendar cache, notes and drafts are user data, and are excluded from clean application distribution builds.</p>
+          <details>
+            <summary>Microsoft Entra setup for administrators</summary>
+            <p>Register a public desktop application for accounts in any organizational directory, even when both accounts belong to the same organization. QualiFile uses the organizations authority. Add the Mobile and desktop applications platform with the <code>http://localhost</code> redirect URI. Do not create a client secret. This registration is not needed for ICS subscriptions.</p>
+            <p>Initial delegated access requires <code>Calendars.Read</code>. Calendar writing requests <code>Calendars.ReadWrite</code> separately. Outlook categories use <code>MailboxSettings.Read</code>, with <code>MailboxSettings.ReadWrite</code> for category creation. Apply the organization's consent policy and enter the public application client ID in QualiFile.</p>
+            <p>Verify both account identities and consultation first. Use a dedicated test calendar for writing checks, and send test invitations only to consenting test accounts. Complete source documentation is available at <code>docs/calendar/MICROSOFT_SETUP.md</code>.</p>
+          </details>
         </section>
 
         <section id="actions-reference">
@@ -498,7 +561,8 @@
 
         <section id="settings-reference">
           <h2>Settings reference</h2>
-          <p>Settings are grouped into sections. Use the left rail inside the Settings modal to navigate.</p>
+          <p>Settings groups the twelve sections under Personal, Workspace &amp; planning, File tools and System. On a narrow display, scroll the section tabs horizontally. Use <strong>Ctrl + /</strong> to find a setting. Type a keyword such as <em>weekend</em> or <em>Office</em>, select a result with the arrow keys and press Enter. Escape dismisses the results.</p>
+          <p>Preview the four themes in General. <strong>Unsaved preferences</strong> indicates a pending change. Use <strong>Save Preferences</strong> to keep it. Searching alone does not change any preference.</p>
 
           <h3 id="settings-general">General</h3>
           <ul>

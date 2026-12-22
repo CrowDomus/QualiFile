@@ -1,4 +1,5 @@
 import { state, persistPreferences } from './state.js';
+import { initViewport } from './viewport.js';
 
 const layout = document.querySelector('.app-layout');
 const sidebar = document.querySelector('.app-sidebar');
@@ -96,7 +97,7 @@ function bindSidebarInteractions() {
     if (state.sidebarCompactLocked) return;
     const nextTarget = event.relatedTarget;
     if (nextTarget && sidebar.contains(nextTarget)) return;
-    focusSidebar = sidebar.contains(document.activeElement);
+    focusSidebar = false;
     if (!focusSidebar) {
       syncSidebarState();
     }
@@ -143,6 +144,14 @@ document.addEventListener('qualifile:sidebar-compact-lock', (event) => {
 });
 
 function initSidebarChrome() {
+  initViewport();
+  sidebar?.querySelectorAll('.app-sidebar-link').forEach((link) => {
+    const label = link.querySelector('.app-sidebar-label')?.textContent?.trim();
+    if (label) {
+      link.setAttribute('aria-label', label);
+      link.setAttribute('title', label);
+    }
+  });
   reflectPinnedPreference();
   if (!layout || !sidebar) {
     clearSidebarPreload();

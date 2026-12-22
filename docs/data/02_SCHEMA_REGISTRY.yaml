@@ -24,7 +24,7 @@ schemas:
     title: SQLite persistence database
     kind: sqlite
     lifecycle: active
-    current_version: 8
+    current_version: 9
     version_field:
       type: schema_migrations_table
       table: schema_migrations
@@ -38,7 +38,8 @@ schemas:
         - "0006_project_archive_state"
         - "0007_image_history"
         - "0008_file_rename_history"
-      latest_id: "0008_file_rename_history"
+        - "0009_outlook_calendar"
+      latest_id: "0009_outlook_calendar"
     locations:
       - scope: data_dir
         pattern: ".qualifile_internal/qualifile.db"
@@ -70,8 +71,13 @@ schemas:
         description: "editable image documents, focused settings, immutable versions and save journal"
       - id: "0008_file_rename_history"
         description: "recoverable bulk file rename history"
+      - id: "0009_outlook_calendar"
+        description: "profile-scoped calendar settings, account identities, event cache, cursors, local notes, colors, document links and drafts"
     privacy_class: P3
     notes:
+      - "calendar_records keys are profile_id, kind and record_id. Local settings, account preferences, metadata and drafts are authoritative. Microsoft Graph and ICS calendar/event snapshots and delta cursors are rebuildable. Calendars and events with provider local are authoritative and must never be treated as remote caches. Transaction receipts prevent duplicate local retries. Authentication tokens are never stored in SQLite."
+      - "ICS subscriptions reuse calendar_records without a new SQL migration. Account provider, label, fallback time zone, color and sync status are local configuration. Missing provider denotes an existing Microsoft Graph connection. Private ICS publication links are never stored in SQLite. ICS cache reconciliation is transactional and preserves local metadata."
+      - "Native local calendars reuse schema version 9 with explicit provider local on account, calendar and event records. Scheduled event/task kind, completion, priority, local dates, text details and metadata persist across restart. Event and metadata changes commit together. Local create receipts retain only account ID, event ID and request fingerprint. Local calendars never synchronize through Microsoft or ICS and are not evicted by cache refresh. Versions without local-provider support must not open a database containing local calendars."
       - "file_rename_batches stores workspace-scoped old/new names, filesystem identities, progress state and errors. Restore never overwrites a file and refuses files changed since the rename."
       - "Annotation and history tables retain their compatible names: image_documents, focused_settings, image_versions, image_pending_writes. They store both image and PDF documents."
       - "Image annotation JSON version 1 has width, height and declarative nodes. PDF JSON version 1 additionally has kind: pdf and an ordered pages list of the same page documents. PDF state stores the clean PDF base without an image overlay."
@@ -79,6 +85,27 @@ schemas:
       - "Authoritative tables: roots, projects (including archived/archived_at lifecycle fields), entries, tag_definitions, profile_preferences, user_profiles, profile_portable_preferences, app_state, task_alert_state."
       - "Derived tables: file_index, tag_index, entry_index."
       - "DB uses WAL and busy_timeout defaults from app/shared/db.py."
+
+  - id: calendar_token_cache
+    title: Windows-protected calendar connection secrets
+    kind: cache
+    lifecycle: active
+    current_version: 1
+    version_field:
+      type: none
+    locations:
+      - scope: data_dir
+        pattern: ".qualifile_internal/calendar/profiles/*/tokens/*/*"
+    authoritative: false
+    rebuildable: true
+    validator:
+      type: custom
+      description: "app/features/calendar/auth.py and ics_secrets.py, MSAL Extensions Windows DPAPI persistence"
+    migrations: []
+    privacy_class: P3
+    notes:
+      - "Never exported or packaged. No plaintext fallback. Reconnect on a different Windows account."
+      - "The tokens/ics directory holds encrypted private publication URLs by hashed subscription identity. They are scoped to the QualiFile profile and current Windows user. Re-enter a subscription link on another computer or Windows account. Public API payloads expose no URL or encrypted blob."
 
   - id: sidecar_metadata
     title: Sidecar metadata (notes, tags, validation)

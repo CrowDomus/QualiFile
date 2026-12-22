@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.6.0 - 2026-12-22
+
+- Navigate projects with Overview, My day and Board. Keep Classic for existing table and timeline workflows.
+- Switch between Browse, Review and Files, pin folders and files, filter by tag or type, and inspect notes and history from Preview.
+- Find a setting with Ctrl + /, preview themes and see pending changes. Improve resizing across screens, the first folder picker and the Windows launch dialog.
+- Add local calendars with tasks, meetings, notes and document links. Overlay private read-only Outlook ICS feeds or use optional Microsoft Graph accounts with editing controls.
+- Improve calendar navigation, recurring events and time zone handling. Configure hours, weekends and monthly event styles.
+- Read and scroll long code and text files in the preview pane.
+- Include calendar dependencies and time zone data in both Windows builds. The calendar schema upgrades local storage to revision 9. Back up the current data and configuration before upgrading.
+
 ## 1.5.1 - 2026-10-15
 
 - Serve bundled PDF JavaScript modules and workers with a valid JavaScript content type regardless of Windows file associations.

@@ -3,6 +3,7 @@ from __future__ import annotations
 """Preview related helpers used by the web UI."""
 
 import mimetypes
+import codecs
 from pathlib import Path
 from typing import Dict, Tuple
 
@@ -188,13 +189,26 @@ def read_text_preview(path: Path, *, offset: int = 0, length: int | None = CHUNK
     if length is not None and length <= 0:
         length = None
     total_size = path.stat().st_size
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
     with path.open("rb") as handle:
         handle.seek(offset)
         if length is None:
             data = handle.read()
         else:
             data = handle.read(length)
-    next_offset = offset + len(data)
-    text = data.decode("utf-8", errors="replace")
+        consumed = len(data)
+        parts = [decoder.decode(data, final=offset + consumed >= total_size)]
+        # Finish a split character without changing ordinary ASCII chunk lengths.
+        for _ in range(3):
+            if not decoder.getstate()[0] or offset + consumed >= total_size:
+                break
+            continuation = handle.read(1)
+            consumed += len(continuation)
+            parts.append(decoder.decode(continuation, final=not continuation or offset + consumed >= total_size))
+            if not continuation:
+                break
+    pending, _ = decoder.getstate()
+    next_offset = offset + consumed - len(pending)
+    text = "".join(parts)
     has_more = next_offset < total_size
     return text, has_more, next_offset, total_size

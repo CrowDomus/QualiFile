@@ -1,3 +1,4 @@
+import { initSettingsNavigation } from './settings_navigation.js';
 import { initModals, openSettingsModal } from '../features/modals/modals.js';
 
 const SETTINGS_FLAG = '__qfSettingsNavBound__';
@@ -25,6 +26,7 @@ function maybeOpenSettingsFromLocation() {
 
 function boot() {
   initModals();
+  initSettingsNavigation();
   bindSettingsNav();
   maybeOpenSettingsFromLocation();
 }

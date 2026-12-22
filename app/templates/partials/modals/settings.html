@@ -9,6 +9,23 @@
     <div class="modal-content" id="settings-panel">
       <div class="modal-header">
         <h1 class="modal-title fs-5" id="modal-settings-label">Settings</h1>
+        <div class="qs-ui qs-search">
+          <input
+            type="search"
+            data-preference-search
+            role="combobox"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Find a setting"
+            aria-controls="qs-hits"
+            aria-expanded="false"
+            aria-autocomplete="list"
+            placeholder="Find a setting"
+          />
+          <kbd>Ctrl + /</kbd>
+          <button type="button" class="qs-clear" aria-label="Clear search"></button>
+          <div role="listbox" aria-label="Matching settings" id="qs-hits" hidden></div>
+        </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
       <div class="modal-body">
@@ -34,6 +51,9 @@
             </button>
             <button class="settings-nav-item" type="button" data-settings-nav="projects">
               Projects
+            </button>
+            <button class="settings-nav-item" type="button" data-settings-nav="calendar">
+              Calendar
             </button>
             <button class="settings-nav-item" type="button" data-settings-nav="sync">Sync</button>
             <button class="settings-nav-item" type="button" data-settings-nav="files">
@@ -66,8 +86,7 @@
                     <div class="card-body">
                       <h3 class="h6">Theme</h3>
                       <p class="text-muted small mb-2">
-                        Choose how QualiFile looks across light, dark, and the new teal-forward
-                        palettes.
+                        Choose a light or dark theme for QualiFile.
                       </p>
                       <div class="btn-group flex-wrap" role="group" aria-label="Theme selection">
                         <button
@@ -105,7 +124,7 @@
                 <div class="col-lg-6">
                   <div class="card border-0 shadow-sm h-100">
                     <div class="card-body">
-                      <h3 class="h6">Workspace chrome</h3>
+                      <h3 class="h6">Workspace toolbar</h3>
                       <p class="text-muted small mb-2">
                         Toggle between the full toolbar or a compact header.
                       </p>
@@ -160,6 +179,91 @@
                       </p>
                     </div>
                   </div>
+                </div>
+              </div>
+            </section>
+            <section
+              class="settings-pane"
+              data-settings-pane="calendar"
+              aria-label="Calendar display"
+            >
+              <header class="settings-pane-header">
+                <h2 class="h5 mb-1">Calendar</h2>
+                <p class="text-muted mb-3">Choose how your calendar fits your working day.</p>
+              </header>
+              <div class="card border-0 shadow-sm">
+                <div class="card-body">
+                  <h3 class="h6">Visible hours</h3>
+                  <p class="text-muted small">
+                    Applies to Day and Week views. Meetings outside this range remain available in
+                    Month and Agenda.
+                  </p>
+                  <div class="row g-3">
+                    <div class="col-sm-6">
+                      <label class="form-label" for="settings-calendar-start">From</label>
+                      <select
+                        class="form-select"
+                        id="settings-calendar-start"
+                        data-calendar-setting="startHour"
+                      >
+                        {% for hour in range(24) %}
+                        <option value="{{ hour }}">{{ '%02d'|format(hour) }}:00</option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                    <div class="col-sm-6">
+                      <label class="form-label" for="settings-calendar-end">Until</label>
+                      <select
+                        class="form-select"
+                        id="settings-calendar-end"
+                        data-calendar-setting="endHour"
+                      >
+                        {% for hour in range(1, 25) %}
+                        <option value="{{ hour }}">{{ '%02d'|format(hour) }}:00</option>
+                        {% endfor %}
+                      </select>
+                    </div>
+                    <div class="col-sm-6">
+                      <label class="form-label" for="settings-calendar-density"
+                        >Time grid density</label
+                      >
+                      <select
+                        class="form-select"
+                        id="settings-calendar-density"
+                        data-calendar-setting="density"
+                      >
+                        <option value="normal">Normal</option>
+                        <option value="compact">Compact - show more hours</option>
+                      </select>
+                    </div>
+                    <div class="col-sm-6">
+                      <label class="form-label" for="settings-calendar-month"
+                        >Month meeting style</label
+                      >
+                      <select
+                        class="form-select"
+                        id="settings-calendar-month"
+                        data-calendar-setting="monthStyle"
+                      >
+                        <option value="dots">Colored dots</option>
+                        <option value="blocks">Filled blocks</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="form-check form-switch mt-3">
+                    <input
+                      class="form-check-input"
+                      type="checkbox"
+                      id="settings-calendar-weekends"
+                      data-calendar-setting="weekends"
+                    />
+                    <label class="form-check-label" for="settings-calendar-weekends"
+                      >Show weekends</label
+                    >
+                  </div>
+                  <p class="form-text mb-0 mt-3">
+                    Saved in this browser. These preferences do not change your Outlook calendars.
+                  </p>
                 </div>
               </div>
             </section>
@@ -980,6 +1084,7 @@
         </div>
       </div>
       <div class="modal-footer">
+        <span class="qs-ui qs-unsaved" role="status">Unsaved preferences</span>
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
         <button type="button" class="btn btn-primary" id="settings-save">Save Preferences</button>
       </div>

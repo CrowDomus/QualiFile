@@ -23,6 +23,7 @@ function captureBaseline(modal) {
   const baseline = new Map();
   const controls = Array.from(modal.querySelectorAll(CONTROL_SELECTOR));
   controls.forEach((control) => {
+    if (control.hasAttribute('data-preference-search')) return;
     if ('disabled' in control && control.disabled) return;
     baseline.set(control, readControlValue(control));
   });

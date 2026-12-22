@@ -50,5 +50,6 @@ from . import system_routes as _system_routes  # noqa: E402,F401
 from . import profile_routes as _profile_routes  # noqa: E402,F401
 from . import alerts_routes as _alerts_routes  # noqa: E402,F401
 from . import git_sync_routes as _git_sync_routes  # noqa: E402,F401
+from . import calendar_routes as _calendar_routes  # noqa: E402,F401
 
 __all__ = ["api_bp"]

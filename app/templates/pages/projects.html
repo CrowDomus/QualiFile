@@ -4,6 +4,10 @@ extra_head %}
   rel="stylesheet"
   href="{{ url_for('static', filename=asset_prefix ~ 'css/timeline' ~ css_suffix) }}"
 />
+<link
+  rel="stylesheet"
+  href="{{ url_for('static', filename=asset_prefix ~ 'css/projects' ~ css_suffix) }}"
+/>
 {% endblock %} {% block nav_actions %}
 <div class="toolbar-container projects-toolbar align-items-center">
   <div class="toolbar-brand projects-toolbar-brand">
@@ -1501,6 +1505,7 @@ extra_head %}
     align-items: stretch;
     height: 100%;
     min-height: 0;
+    min-width: 0;
     gap: 0;
   }
   .projects-layout[data-layout='both'] {
@@ -1512,6 +1517,7 @@ extra_head %}
     grid-template-columns: 1fr;
     gap: 0;
     min-height: 0;
+    min-width: 0;
   }
   .projects-top[data-columns='dual'] {
     grid-template-columns:
@@ -1557,7 +1563,7 @@ extra_head %}
     text-overflow: ellipsis;
   }
   .projects-timeline {
-    min-height: var(--projects-timeline-min);
+    min-height: 0;
   }
   #projects-aux-right-host {
     display: flex;
@@ -1884,9 +1890,12 @@ extra_head %}
     gap: 0.5rem;
   }
   @media (max-width: 991.98px) {
+    .projects-layout {
+      overflow: auto;
+    }
     .projects-top[data-columns='dual'] {
       grid-template-columns: 1fr;
-      grid-template-rows: auto auto;
+      grid-template-rows: minmax(18rem, 1fr) minmax(20rem, 1fr);
     }
     .projects-splitter-vertical {
       display: none;

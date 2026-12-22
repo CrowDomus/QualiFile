@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
+from functools import lru_cache
+from pathlib import Path
 import sys
 
 
@@ -91,6 +93,26 @@ class RECT(ctypes.Structure):
     _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long), ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
 
 
+class HIGHCONTRASTW(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.UINT), ("dwFlags", wintypes.DWORD), ("scheme", wintypes.LPWSTR)]
+
+
+class NMHDR(ctypes.Structure):
+    _fields_ = [("hwndFrom", wintypes.HWND), ("idFrom", UINT_PTR), ("code", wintypes.UINT)]
+
+
+class NMCUSTOMDRAW(ctypes.Structure):
+    _fields_ = [
+        ("hdr", NMHDR),
+        ("dwDrawStage", wintypes.DWORD),
+        ("hdc", wintypes.HDC),
+        ("rc", RECT),
+        ("dwItemSpec", UINT_PTR),
+        ("uItemState", wintypes.UINT),
+        ("lItemlParam", wintypes.LPARAM),
+    ]
+
+
 class INITCOMMONCONTROLSEX(ctypes.Structure):
     _fields_ = [("dwSize", wintypes.DWORD), ("dwICC", wintypes.DWORD)]
 
@@ -134,6 +156,7 @@ CB_ADDSTRING = 0x0143
 CB_RESETCONTENT = 0x014B
 CB_SETCURSEL = 0x014E
 CB_GETCURSEL = 0x0147
+CB_SETITEMHEIGHT = 0x0153
 BM_GETCHECK = 0x00F0
 BM_SETCHECK = 0x00F1
 
@@ -146,6 +169,7 @@ WM_SIZE = 0x0005
 WM_SETFONT = 0x0030
 WM_SETICON = 0x0080
 WM_CTLCOLORSTATIC = 0x0138
+WM_NOTIFY = 0x004E
 
 SW_SHOW = 5
 SW_HIDE = 0
@@ -255,6 +279,22 @@ def _init_prototypes_once() -> None:
     user32.LoadCursorW.argtypes = [HINSTANCE, wintypes.LPCWSTR]
     user32.LoadIconW.restype = HICON
     user32.LoadIconW.argtypes = [HINSTANCE, wintypes.LPCWSTR]
+    user32.CreateIconFromResourceEx.restype = HICON
+    user32.CreateIconFromResourceEx.argtypes = [
+        wintypes.LPVOID, wintypes.DWORD, wintypes.BOOL, wintypes.DWORD, ctypes.c_int, ctypes.c_int, wintypes.UINT
+    ]
+    user32.SystemParametersInfoW.restype = wintypes.BOOL
+    user32.SystemParametersInfoW.argtypes = [wintypes.UINT, wintypes.UINT, wintypes.LPVOID, wintypes.UINT]
+    user32.GetSysColorBrush.restype = HBRUSH
+    user32.GetSysColorBrush.argtypes = [ctypes.c_int]
+    user32.GetWindowTextW.restype = ctypes.c_int
+    user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    user32.DrawTextW.restype = ctypes.c_int
+    user32.DrawTextW.argtypes = [wintypes.HDC, wintypes.LPCWSTR, ctypes.c_int, ctypes.POINTER(RECT), wintypes.UINT]
+    user32.DrawFocusRect.restype = wintypes.BOOL
+    user32.DrawFocusRect.argtypes = [wintypes.HDC, ctypes.POINTER(RECT)]
+    user32.FillRect.restype = ctypes.c_int
+    user32.FillRect.argtypes = [wintypes.HDC, ctypes.POINTER(RECT), HBRUSH]
     user32.MessageBoxW.restype = ctypes.c_int
     user32.MessageBoxW.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.UINT]
 
@@ -322,6 +362,20 @@ def _init_prototypes_once() -> None:
     gdi32.SetTextColor.argtypes = [wintypes.HDC, wintypes.COLORREF]
     gdi32.SetBkColor.restype = wintypes.COLORREF
     gdi32.SetBkColor.argtypes = [wintypes.HDC, wintypes.COLORREF]
+    gdi32.GetStockObject.restype = HGDIOBJ
+    gdi32.GetStockObject.argtypes = [ctypes.c_int]
+    gdi32.SelectObject.restype = HGDIOBJ
+    gdi32.SelectObject.argtypes = [wintypes.HDC, HGDIOBJ]
+    gdi32.SaveDC.restype = ctypes.c_int
+    gdi32.SaveDC.argtypes = [wintypes.HDC]
+    gdi32.RestoreDC.restype = wintypes.BOOL
+    gdi32.RestoreDC.argtypes = [wintypes.HDC, ctypes.c_int]
+    gdi32.SetDCBrushColor.restype = wintypes.COLORREF
+    gdi32.SetDCBrushColor.argtypes = [wintypes.HDC, wintypes.COLORREF]
+    gdi32.SetDCPenColor.restype = wintypes.COLORREF
+    gdi32.SetDCPenColor.argtypes = [wintypes.HDC, wintypes.COLORREF]
+    gdi32.RoundRect.restype = wintypes.BOOL
+    gdi32.RoundRect.argtypes = [wintypes.HDC] + [ctypes.c_int] * 6
 
     comctl32.InitCommonControlsEx.restype = wintypes.BOOL
     comctl32.InitCommonControlsEx.argtypes = [ctypes.POINTER(INITCOMMONCONTROLSEX)]
@@ -369,6 +423,67 @@ def get_module_handle() -> HINSTANCE:
     return kernel32.GetModuleHandleW(None)
 
 
+def center_on_work_area(width: int, height: int) -> tuple[int, int]:
+    _require_win32()
+    area = RECT()
+    if not user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(area), 0):  # SPI_GETWORKAREA
+        return CW_USEDEFAULT, CW_USEDEFAULT
+    return (
+        area.left + max(0, (area.right - area.left - width) // 2),
+        area.top + max(0, (area.bottom - area.top - height) // 2),
+    )
+
+
+def high_contrast_enabled() -> bool:
+    _require_win32()
+    config = HIGHCONTRASTW()
+    config.cbSize = ctypes.sizeof(config)
+    if user32.SystemParametersInfoW(0x0042, config.cbSize, ctypes.byref(config), 0):
+        return bool(config.dwFlags & 1)
+    return False
+
+
+def window_brush() -> int:
+    _require_win32()
+    return int(user32.GetSysColorBrush(5) or 0)  # COLOR_WINDOW
+
+
+def draw_button(
+    draw: NMCUSTOMDRAW, font: HFONT, radius: int, background: int, border: int, foreground: int,
+    parent_brush: HBRUSH,
+) -> bool:
+    """Paint the button face only. Windows still owns input, accessibility and focus."""
+    hdc = draw.hdc
+    text = ctypes.create_unicode_buffer(128)
+    if not user32.GetWindowTextW(draw.hdr.hwndFrom, text, len(text)):
+        return False
+    saved = gdi32.SaveDC(hdc)
+    if not saved:
+        return False
+    try:
+        r = draw.rc
+        user32.FillRect(hdc, ctypes.byref(r), parent_brush)
+        gdi32.SelectObject(hdc, gdi32.GetStockObject(18))  # DC_BRUSH
+        gdi32.SelectObject(hdc, gdi32.GetStockObject(19))  # DC_PEN
+        gdi32.SetDCBrushColor(hdc, background)
+        gdi32.SetDCPenColor(hdc, border)
+        if not gdi32.RoundRect(hdc, r.left, r.top, r.right, r.bottom, radius, radius):
+            return False
+        gdi32.SelectObject(hdc, font)
+        set_dc_bk_color(hdc, background)
+        set_dc_text_color(hdc, foreground)
+        # DT_CENTER | DT_VCENTER | DT_SINGLELINE
+        if not user32.DrawTextW(hdc, text, -1, ctypes.byref(r), 0x0025):
+            return False
+        if draw.uItemState & 0x0010:  # CDIS_FOCUS
+            inset = max(2, radius // 3)
+            focus = RECT(r.left + inset, r.top + inset, r.right - inset, r.bottom - inset)
+            user32.DrawFocusRect(hdc, ctypes.byref(focus))
+        return True
+    finally:
+        gdi32.RestoreDC(hdc, saved)
+
+
 def load_cursor() -> HCURSOR:
     _require_win32()
     user32.LoadCursorW.restype = HCURSOR
@@ -376,8 +491,21 @@ def load_cursor() -> HCURSOR:
     return user32.LoadCursorW(None, ctypes.c_wchar_p(32512))
 
 
+@lru_cache(maxsize=1)
 def load_app_icon() -> HICON:
     _require_win32()
+    # Both portable layouts bundle the brand mark. Reuse one process-lifetime icon
+    # for the window class, title bar and header, with the executable as fallback.
+    module = Path(__file__).resolve()
+    for root in (module.parents[2], module.parents[3]):
+        try:
+            data = (root / "static" / "icons" / "favicon-64x64.png").read_bytes()
+        except OSError:
+            continue
+        size = round(get_dpi_for_window(None) / 3)
+        icon = user32.CreateIconFromResourceEx(data, len(data), True, 0x00030000, size, size, 0)
+        if icon:
+            return icon
     user32.LoadIconW.restype = HICON
     user32.LoadIconW.argtypes = [HINSTANCE, wintypes.LPCWSTR]
     icon = user32.LoadIconW(get_module_handle(), ctypes.c_wchar_p(1))
@@ -397,7 +525,7 @@ def register_class(class_name: str, wnd_proc: WNDPROC) -> int:
     wnd_class.hInstance = get_module_handle()
     wnd_class.hIcon = load_app_icon()
     wnd_class.hCursor = load_cursor()
-    wnd_class.hbrBackground = ctypes.c_void_p(5)
+    wnd_class.hbrBackground = ctypes.c_void_p(6)  # COLOR_WINDOW + 1
     wnd_class.lpszMenuName = None
     wnd_class.lpszClassName = class_name
     wnd_class.hIconSm = wnd_class.hIcon
@@ -601,15 +729,9 @@ def set_clipboard_text(text: str) -> None:
         close_clipboard()
 
 
-def create_font(name: str = "Segoe UI", size_pt: int = 9, weight: int = 400) -> HFONT:
+def create_font(name: str = "Segoe UI", size_pt: int = 9, weight: int = 400, *, scale: float = 1.0) -> HFONT:
     _require_win32()
-    hdc = user32.GetDC(None)
-    try:
-        dpi = gdi32.GetDeviceCaps(hdc, LOGPIXELSX) if hdc else 96
-    finally:
-        if hdc:
-            user32.ReleaseDC(None, hdc)
-    height = -int(size_pt * dpi / 72)
+    height = -round(size_pt * 96 * scale / 72)
     return gdi32.CreateFontW(
         height,
         0,

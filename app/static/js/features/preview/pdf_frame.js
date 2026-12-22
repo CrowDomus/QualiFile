@@ -106,7 +106,7 @@ export function attachPdfFrame(frame, url, { page = 1 } = {}) {
       const script = `addEventListener('message', function receive(event) {
         if (event.source !== parent || event.data?.token !== ${JSON.stringify(token)}) return;
         removeEventListener('message', receive);
-        location.replace(URL.createObjectURL(new Blob([event.data.bytes], {type:'application/pdf'})) + '#toolbar=0&navpanes=0&page=${pageNumber}');
+        location.replace(URL.createObjectURL(new Blob([event.data.bytes], {type:'application/pdf'})) + '#toolbar=0&navpanes=0&view=FitH&page=${pageNumber}');
       }); parent.postMessage({token:${JSON.stringify(token)}}, '*');`;
       receive = (event) => {
         if (

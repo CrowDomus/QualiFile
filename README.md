@@ -13,29 +13,36 @@ packaging.
 - Bulk rename with original-name history, independent file duplication, and fullscreen annotation
 - Notes, tags, sidecar metadata, per-file validation tracking, and note formatting helpers
 - Projects, linked roots, tasks/notes, timeline, reminders, alerts, project archiving, and opt-in inline entry composition
+- Local calendars, read-only Outlook ICS subscriptions and optional Microsoft Graph connections
 - Git Sync Manager for project metadata export/import and repo actions
 
 ## Interface Preview
 
-QualiFile opens with a focused workspace selection flow, then expands into a
-project-centric dashboard for linked roots, tasks, notes, and timeline work.
+Open a folder, choose a project and review its evidence without leaving QualiFile. These examples use synthetic data.
 
-### Workspace Selection
+### Projects
 
-The first screen keeps setup minimal: choose the root folder QualiFile should
-manage and start working inside a contained local workspace.
+Choose **By project** for the overview, tasks, notes, linked documents and timeline. **My day** groups upcoming work across projects. Drag tasks between columns on the [Board](.github/assets/readme/board.png), or choose **Classic** for the original table.
 
-![Workspace selection](.github/assets/readme/workspace-selection.png)
+![Project overview with open tasks, notes and recent documents](.github/assets/readme/projects-dashboard.png)
 
-### Projects And Tasks Dashboard
+### Workspace
 
-The projects view brings project tracking,
-status visibility, and task/note management into a single screen.
+**Browse** keeps the tree, file list and preview together. Pin frequent items, combine type and tag filters, or step through files from the preview. Switch to [Review](.github/assets/readme/review.png) for a larger document or **Files** for a wide, sortable table. Layout still offers the original workspace.
 
-![Projects and tasks dashboard](.github/assets/readme/projects-dashboard.png)
+![Workspace with pinned files, tags and an image preview](.github/assets/readme/sc3.png)
 
-- [Open screenshot 3](.github/assets/readme/sc3.png)
-- [Open screenshot 4](.github/assets/readme/sc4.png)
+### Calendar
+
+Keep local meetings and tasks alongside optional Outlook calendars. Local items can include a project, notes and multiple linked documents. Published Outlook ICS subscriptions are read-only. Keep subscription links private. Microsoft Graph connectivity requires a configured application and permissions from the organization. Editing is optional.
+
+![A week with two local calendars](.github/assets/readme/calendar.png)
+
+### Start and customize
+
+Select a browser in the [Windows launch dialog](.github/assets/readme/startup.png), then [choose a workspace](.github/assets/readme/workspace-selection.png). In Settings, press **Ctrl + /** to find a preference, select a result and press Enter to jump to the control.
+
+![Settings with grouped navigation, search and theme previews](.github/assets/readme/sc4.png)
 
 ## Requirements
 
@@ -48,10 +55,19 @@ status visibility, and task/note management into a single screen.
 
 ```bash
 python -m pip install -r requirements.txt
+python tools/portable/vendor_web_assets.py
 python -m flask --app run.py --debug run
 ```
 
+Run the asset preparation command with a network connection before the first source launch. It supplies the local calendar, PDF and annotation libraries. Portable downloads already include these files. To refresh the minified bundles, install `requirements/tools.txt` and run `python tools/build_assets.py`.
+
+Local calendars work without an account. See [Microsoft calendar setup](docs/calendar/MICROSOFT_SETUP.md) for Outlook ICS subscriptions and optional Graph connections.
+
 Open `http://127.0.0.1:5000` and choose a workspace root.
+
+## Upgrading from 1.5.x
+
+Exit QualiFile and back up your data and configuration first. The first launch upgrades the local database to schema revision 9 for calendar storage. Keep that backup if you need to return to a previous version. Never publish your data folder, authentication cache or private calendar URLs.
 
 ## Portable Builds
 
@@ -61,11 +77,11 @@ build_portable.bat
 build_portable_embedded.bat
 ```
 
-Download the packaged builds for the `v1.5.1` release:
+Download the packaged builds for the `v1.6.0` release:
 
-- [QualiFile Portable](https://github.com/CrowDomus/QualiFile/releases/download/v1.5.1/QualiFile_Portable.zip)
-- [QualiFile Portable Embedded](https://github.com/CrowDomus/QualiFile/releases/download/v1.5.1/QualiFile_Portable_Embedded.zip)
-- [SHA-256 checksums](https://github.com/CrowDomus/QualiFile/releases/download/v1.5.1/SHA256SUMS.txt)
+- [QualiFile Portable](https://github.com/CrowDomus/QualiFile/releases/download/v1.6.0/QualiFile_Portable.zip)
+- [QualiFile Portable Embedded](https://github.com/CrowDomus/QualiFile/releases/download/v1.6.0/QualiFile_Portable_Embedded.zip)
+- [SHA-256 checksums](https://github.com/CrowDomus/QualiFile/releases/download/v1.6.0/SHA256SUMS.txt)
 
 Portable builds bundle minified frontend assets, the user tutorial, and
 vendored offline web assets under `dist/`.

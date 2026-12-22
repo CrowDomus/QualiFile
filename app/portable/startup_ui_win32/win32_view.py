@@ -15,8 +15,14 @@ from .win32_api import (
     CB_ADDSTRING,
     CB_GETCURSEL,
     CB_RESETCONTENT,
+    CB_SETITEMHEIGHT,
     CB_SETCURSEL,
     CBS_DROPDOWNLIST,
+    ES_AUTOVSCROLL,
+    ES_MULTILINE,
+    ES_READONLY,
+    NMHDR,
+    NMCUSTOMDRAW,
     PBM_SETBARCOLOR,
     PBM_SETMARQUEE,
     PBS_MARQUEE,
@@ -29,6 +35,7 @@ from .win32_api import (
     create_solid_brush,
     create_window,
     delete_object,
+    draw_button,
     enable_window,
     get_client_rect,
     last_error_message,
@@ -41,6 +48,7 @@ from .win32_api import (
     set_dc_text_color,
     set_text,
     show_control,
+    window_brush,
     Win32ApiError,
 )
 
@@ -85,8 +93,11 @@ def _create_control(name: str, *args) -> int:
 
 def create_controls(dialog, hwnd) -> None:
     dialog._header_brush = _require_handle(create_solid_brush(dialog._colors["header_bg"]), "Create header brush failed")
-    dialog._fonts["title"] = _require_handle(create_font("Segoe UI", 13, 600), "Create title font failed")
-    dialog._fonts["body"] = _require_handle(create_font("Segoe UI", 9, 400), "Create body font failed")
+    dialog._rule_brush = _require_handle(create_solid_brush(dialog._colors["rule"]), "Create divider brush failed")
+    for role, size, weight in (("title", 16, 600), ("body", 10, 400), ("label", 11, 600), ("button", 10, 600)):
+        dialog._fonts[role] = _require_handle(
+            create_font("Segoe UI", size, weight, scale=dialog._scale), f"Create {role} font failed"
+        )
 
     dialog._controls["header_band"] = _create_control(
         "header_band",
@@ -131,7 +142,7 @@ def create_controls(dialog, hwnd) -> None:
     dialog._controls["subtitle"] = _create_control(
         "subtitle",
         "STATIC",
-        "Startup progress",
+        "Starting up",
         WS_CHILD | WS_VISIBLE,
         0,
         0,
@@ -169,11 +180,14 @@ def create_controls(dialog, hwnd) -> None:
     )
     send_message(dialog._controls["progress"], PBM_SETMARQUEE, 1, 25)
     send_message(dialog._controls["progress"], PBM_SETBARCOLOR, 0, dialog._colors["accent"])
+    dialog._controls["ready_heading"] = _create_control(
+        "ready_heading", "STATIC", "", WS_CHILD, 0, 0, 0, 0, 0, hwnd, None,
+    )
     dialog._controls["ready_info"] = _create_control(
         "ready_info",
-        "STATIC",
+        "EDIT",
         "",
-        WS_CHILD | WS_VISIBLE,
+        WS_CHILD | ES_READONLY | ES_MULTILINE | ES_AUTOVSCROLL | WS_TABSTOP,
         0,
         0,
         0,
@@ -181,6 +195,9 @@ def create_controls(dialog, hwnd) -> None:
         0,
         hwnd,
         None,
+    )
+    dialog._controls["rule"] = _create_control(
+        "rule", "STATIC", "", WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, 0, hwnd, None,
     )
 
     dialog._controls["open_default"] = _add_button(dialog, hwnd, "Open", dialog._ID_OPEN_DEFAULT)
@@ -190,7 +207,7 @@ def create_controls(dialog, hwnd) -> None:
     dialog._controls["prompt_label"] = _create_control(
         "prompt_label",
         "STATIC",
-        "Choose browser before startup:",
+        "Choose a browser",
         WS_CHILD | WS_VISIBLE,
         0,
         0,
@@ -244,7 +261,7 @@ def create_controls(dialog, hwnd) -> None:
     dialog._controls["settings_label"] = _create_control(
         "settings_label",
         "STATIC",
-        "Settings",
+        "Preferred browser",
         WS_CHILD | WS_VISIBLE,
         0,
         0,
@@ -316,6 +333,9 @@ def create_controls(dialog, hwnd) -> None:
             set_window_theme(handle, "Explorer")
 
     apply_fonts(dialog)
+    for combo in ("prompt_combo", "settings_combo"):
+        # -1 selects the closed field. The popup rows keep their native size.
+        send_message(dialog._controls[combo], CB_SETITEMHEIGHT, -1, dialog._px(25))
     set_ready_controls(dialog, False)
     show_prompt_controls(dialog, False)
     show_settings_controls(dialog, False)
@@ -330,82 +350,67 @@ def dispose_resources(dialog) -> None:
     if dialog._header_brush:
         delete_object(dialog._header_brush)
         dialog._header_brush = None
+    if dialog._rule_brush:
+        delete_object(dialog._rule_brush)
+        dialog._rule_brush = None
 
 
 def apply_fonts(dialog) -> None:
     for key, handle in dialog._controls.items():
-        if key == "title":
-            apply_font(handle, dialog._fonts["title"])
+        if key in {"prompt_label", "settings_label", "ready_heading", "status"}:
+            role = "label"
+        elif key in {"settings_btn", "prompt_launch", "prompt_cancel", "open_default", "exit", "settings_save", "settings_back"}:
+            role = "button"
         else:
-            apply_font(handle, dialog._fonts["body"])
+            role = "title" if key == "title" else "body"
+        apply_font(handle, dialog._fonts[role])
 
 
 def compute_layout(width: int, height: int, scale: float) -> dict[str, tuple[int, int, int, int]]:
     def px(value: int) -> int:
         return max(1, int(round(value * scale)))
 
-    pad = px(14)
-    gap = px(8)
-    header_h = px(50)
-    line_h = px(20)
-    btn_h = px(28)
-    btn_w = px(92)
-    btn_primary = px(120)
-    settings_w = px(86)
-    settings_h = px(24)
+    compact = height < px(280)
+    pad = px(22)
+    header = px(62 if compact else 72)
+    field = width - 2 * pad
+    button_h = px(32 if compact else 34)
+    button_y = height - px(14) - button_h
+    rule_y = button_y - px(14)
+    settings_w = px(94)
+    label_x = pad + px(44)
+    label_w = width - label_x - pad - settings_w - px(12)
+    form_y = header + px(12 if compact else 18)
+    choice_y = form_y + px(26 if compact else 28)
+    check_y = choice_y + px(38 if compact else 42)
+    primary = (width - pad - px(116), button_y, px(116), button_h)
+    secondary = (primary[0] - px(100), button_y, px(90), button_h)
 
-    rects: dict[str, tuple[int, int, int, int]] = {}
-    rects["header_band"] = (0, 0, width, header_h)
-    rects["logo"] = (pad, px(8), px(32), px(32))
-    title_w = max(px(140), width - (pad + px(40)) - pad)
-    rects["title"] = (pad + px(40), px(8), title_w, px(20))
-    rects["subtitle"] = (pad + px(40), px(28), width - (pad + px(40)) - pad, px(16))
-    rects["settings_btn"] = (width - pad - settings_w, px(12), settings_w, settings_h)
-
-    content_top = header_h + gap
-    button_y = height - pad - btn_h
-    content_bottom = max(content_top + line_h, button_y - gap)
-
-    rects["status"] = (pad, content_top, width - 2 * pad, line_h)
-    rects["progress"] = (pad, content_top + line_h + gap, width - 2 * pad, px(12))
-    rects["ready_info"] = (pad, content_top, width - 2 * pad, line_h * 2)
-
-    label_y = content_top
-    combo_y = label_y + line_h + gap
-    remember_y = combo_y + line_h + gap
-    rects["prompt_label"] = (pad, label_y, width - 2 * pad, line_h)
-    rects["prompt_combo"] = (pad, combo_y, width - 2 * pad, line_h)
-    rects["prompt_remember"] = (pad, remember_y, width - 2 * pad, line_h)
-
-    cancel_x = width - pad - btn_w
-    primary_x = max(pad, cancel_x - gap - btn_primary)
-    rects["prompt_launch"] = (primary_x, button_y, btn_primary, btn_h)
-    rects["prompt_cancel"] = (cancel_x, button_y, btn_w, btn_h)
-    rects["open_default"] = (primary_x, button_y, btn_primary, btn_h)
-    rects["exit"] = (cancel_x, button_y, btn_w, btn_h)
-
-    settings_label_y = content_top
-    settings_combo_y = settings_label_y + line_h + gap
-    settings_open_y = settings_combo_y + line_h + gap
-    settings_close_y = settings_open_y + line_h + gap
-    rects["settings_label"] = (pad, settings_label_y, width - 2 * pad, line_h)
-    rects["settings_combo"] = (pad, settings_combo_y, width - 2 * pad, line_h)
-    rects["settings_auto_open"] = (pad, settings_open_y, width - 2 * pad, line_h)
-    rects["settings_auto_close"] = (pad, settings_close_y, width - 2 * pad, line_h)
-    rects["settings_save"] = (primary_x, button_y, btn_primary, btn_h)
-    rects["settings_back"] = (cancel_x, button_y, btn_w, btn_h)
-
-    for key, (x, y, w, h) in list(rects.items()):
-        if y + h > content_bottom and key not in {
-            "prompt_launch",
-            "prompt_cancel",
-            "open_default",
-            "exit",
-            "settings_save",
-            "settings_back",
-        }:
-            rects[key] = (x, min(y, max(content_top, content_bottom - h)), w, h)
-
+    rects = {
+        "header_band": (0, 0, width, header),
+        "logo": (pad, (header - px(32)) // 2, px(32), px(32)),
+        "title": (label_x, header // 2 - px(25), label_w, px(28)),
+        "subtitle": (label_x, header // 2 + px(4), label_w, px(20)),
+        "settings_btn": (width - pad - settings_w, (header - button_h) // 2, settings_w, button_h),
+        "rule": (0, rule_y, width, px(1)),
+        "status": (pad, form_y + px(12), field, px(44)),
+        "progress": (pad, form_y + px(64), field, px(12)),
+        "ready_heading": (pad, form_y, field, px(24)),
+        "ready_info": (pad, choice_y, field, max(1, rule_y - choice_y - px(10))),
+        "prompt_label": (pad, form_y, field, px(22)),
+        "prompt_combo": (pad, choice_y, field, px(32)),
+        "prompt_remember": (pad, check_y, field, px(22)),
+        "prompt_launch": primary,
+        "prompt_cancel": secondary,
+        "open_default": primary,
+        "exit": secondary,
+        "settings_label": (pad, form_y, field, px(22)),
+        "settings_combo": (pad, choice_y, field, px(32)),
+        "settings_auto_open": (pad, check_y, field, px(22)),
+        "settings_auto_close": (pad, check_y + px(25 if compact else 28), field, px(22)),
+        "settings_save": primary,
+        "settings_back": secondary,
+    }
     return rects
 
 
@@ -436,6 +441,9 @@ def layout(dialog, *, fallback: bool = False) -> None:
         height = dialog._px(max(dialog.config.height, 260))
 
     rects = compute_layout(width, height, dialog._scale)
+    if dialog._view_mode != "ready":
+        _, y, w, h = rects["exit"]
+        rects["exit"] = (width - dialog._px(22) - w, y, w, h)
     for key, (x, y, w, h) in rects.items():
         set_bounds(dialog, key, x, y, w, h)
 
@@ -462,6 +470,9 @@ def layout(dialog, *, fallback: bool = False) -> None:
 def set_bounds(dialog, key: str, x: int, y: int, w: int, h: int) -> None:
     hwnd = dialog._controls.get(key)
     if hwnd:
+        if key in {"prompt_combo", "settings_combo"}:
+            # MoveWindow includes the height of the expanded list for a Win32 combo box.
+            h += dialog._px(168)
         ok, error = move_window(hwnd, x, y, w, h)
         if not ok and hasattr(dialog, "_log_line") and key not in dialog._layout_warned_controls:
             dialog._layout_warned_controls.add(key)
@@ -469,19 +480,55 @@ def set_bounds(dialog, key: str, x: int, y: int, w: int, h: int) -> None:
 
 
 def handle_static_paint(dialog, hdc: int, control: int) -> int:
-    if control in {
-        dialog._controls.get("header_band"),
-        dialog._controls.get("title"),
-        dialog._controls.get("subtitle"),
-        dialog._controls.get("logo"),
-    }:
-        set_dc_bk_color(hdc, dialog._colors["header_bg"])
-        if control in {dialog._controls.get("title"), dialog._controls.get("subtitle")}:
-            set_dc_text_color(hdc, dialog._colors["header_text"])
+    if dialog._high_contrast:
+        return 0
+    controls, colors = dialog._controls, dialog._colors
+    if control in {controls.get(k) for k in ("header_band", "title", "subtitle", "logo")}:
+        set_dc_bk_color(hdc, colors["header_bg"])
+        set_dc_text_color(hdc, colors["header_detail" if control == controls.get("subtitle") else "header_text"])
         return int(dialog._header_brush or 0)
-    if control in {dialog._controls.get("status")}:
-        set_dc_text_color(hdc, dialog._colors["text_main"])
-    return 0
+    if control == controls.get("rule"):
+        return int(dialog._rule_brush or 0)
+    if control == controls.get("ready_heading"):
+        color = "error" if dialog._view_mode == "error" else "accent"
+    elif control == controls.get("ready_info"):
+        color = "text_detail"
+    else:
+        color = "text_main"
+    set_dc_text_color(hdc, colors[color])
+    set_dc_bk_color(hdc, colors["surface"])
+    return window_brush()
+
+
+def handle_button_paint(dialog, control_id: int, notification: int) -> int:
+    """Customize native push buttons only. Other controls use the system theme."""
+    primary = {dialog._ID_OPEN_DEFAULT, dialog._ID_PROMPT_LAUNCH, dialog._ID_SETTINGS_SAVE}
+    if control_id not in primary | {
+        dialog._ID_PROMPT_CANCEL, dialog._ID_SETTINGS_BACK, dialog._ID_EXIT, dialog._ID_SETTINGS
+    }:
+        return 0
+    header = NMHDR.from_address(notification)
+    if header.code != ctypes.c_uint(-12).value:  # NM_CUSTOMDRAW
+        return 0
+    draw = NMCUSTOMDRAW.from_address(notification)
+    if draw.dwDrawStage != 1 or draw.uItemState & 0x0004:  # CDDS_PREPAINT, CDIS_DISABLED
+        return 0
+    pressed, hover = draw.uItemState & 1, draw.uItemState & 0x0040
+    if control_id in primary:
+        background = "accent_pressed" if pressed else "accent_hover" if hover else "accent"
+        border, text = background, "header_text"
+    elif control_id == dialog._ID_SETTINGS:
+        background = "settings_hover" if hover or pressed else "settings_bg"
+        border, text = "text_detail", "header_text"
+    else:
+        background = "hover" if hover or pressed else "surface"
+        border, text = "border", "text_main"
+    colors = dialog._colors
+    painted = draw_button(
+        draw, dialog._fonts["button"], dialog._px(12), colors[background], colors[border], colors[text],
+        dialog._header_brush if control_id == dialog._ID_SETTINGS else window_brush(),
+    )
+    return 4 if painted else 0  # CDRF_SKIPDEFAULT only after a successful draw.
 
 
 def show_startup_controls(dialog, visible: bool) -> None:
@@ -535,10 +582,11 @@ def show_settings_controls(dialog, visible: bool) -> None:
 
 
 def set_ready_controls(dialog, ready: bool) -> None:
-    for key in ("open_default", "ready_info"):
+    for key in ("open_default", "ready_info", "ready_heading"):
         _safe_enable(dialog, key, ready)
         _safe_show(dialog, key, ready)
     if ready:
+        _safe_set_text(dialog, "ready_heading", "Open QualiFile in your browser")
         _safe_set_text(dialog, "exit", "Close")
         _safe_enable(dialog, "exit", True)
         _safe_show(dialog, "exit", True)
@@ -552,7 +600,11 @@ def set_error_controls(dialog, message: str) -> None:
     set_ready_controls(dialog, False)
     show_prompt_controls(dialog, False)
     show_startup_controls(dialog, False)
+    _safe_set_text(dialog, "ready_heading", "QualiFile could not start")
+    _safe_show(dialog, "ready_heading", True)
+    _safe_enable(dialog, "ready_heading", True)
     _safe_set_text(dialog, "ready_info", message)
+    _safe_enable(dialog, "ready_info", True)
     _safe_show(dialog, "ready_info", True)
     _safe_set_text(dialog, "exit", "Close")
     _safe_enable(dialog, "exit", True)

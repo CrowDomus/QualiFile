@@ -1,67 +1,102 @@
 {% extends "layouts/layout.html" %} {% block title %}Choose Root • QualiFile{% endblock %} {% block
-content %}
-<div class="d-flex justify-content-center">
-  <div class="d-flex align-items-center gap-3 gap-sm-4 mb-4 root-hero flex-column flex-sm-row">
-    <img
-      src="{{ url_for('static', filename='img/logo.png') }}"
-      alt="QualiFile logo"
-      class="root-hero-logo"
-      loading="lazy"
-    />
-    <div class="fw-bold display-6 mb-0 text-center text-sm-start">QualiFile</div>
+nav_actions %}
+<div class="toolbar-container align-items-center">
+  <div class="toolbar-brand">
+    <span class="fw-semibold text-body-emphasis">Workspace</span>
   </div>
 </div>
-<div class="row justify-content-center">
-  <div class="col-12 col-md-8 col-lg-5">
-    <div class="card shadow-sm">
-      <div class="card-header">
-        <h1 class="h5 mb-0">Choose a workspace</h1>
-      </div>
-      <div class="card-body">
-        <p class="text-muted">
-          Select the folder that QualiFile should manage. You can change this later.
-        </p>
-        <form id="root-form" class="row g-2" method="post" action="/api/root">
-          <div class="col-12">
-            <label class="form-label" for="root-path">Path</label>
-            <div class="input-group">
-              <input
-                class="form-control"
-                type="text"
-                id="root-path"
-                name="path"
-                placeholder="/home/user/project"
-                required
-              />
-              <button class="btn btn-outline-secondary" type="button" id="root-browse">
-                Browse
-              </button>
-            </div>
-          </div>
-          <div class="col-12 d-flex justify-content-end">
-            <button class="btn btn-primary" type="submit">Set root</button>
-          </div>
-        </form>
-        <div class="alert alert-danger mt-3 d-none" role="alert" id="root-error"></div>
-      </div>
+{% endblock %} {% block content %}
+<section class="workspace-start" aria-labelledby="root-heading">
+  <div class="workspace-start-panel">
+    <div class="workspace-start-heading">
+      <svg
+        width="32"
+        height="32"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.7"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M3 17V6a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v1" />
+        <path d="M3 17l2-6h17l-2.5 8H5a2 2 0 0 1-2-2Z" />
+      </svg>
+      <h1 class="h4 mb-0" id="root-heading">Choose a workspace</h1>
     </div>
+    <form id="root-form" method="post" action="/api/root">
+      <p class="text-muted" id="root-intro">
+        Select the folder that QualiFile should manage. You can change this later.
+      </p>
+      <label class="form-label fw-semibold" for="root-path">Folder path</label>
+      <div class="input-group">
+        <input
+          class="form-control"
+          type="text"
+          id="root-path"
+          name="path"
+          placeholder="Enter a folder path"
+          aria-describedby="root-intro root-error"
+          spellcheck="false"
+          required
+        />
+        <button class="btn btn-outline-secondary" type="button" id="root-browse">Browse</button>
+      </div>
+      <div class="alert alert-danger mt-3 d-none" role="alert" id="root-error"></div>
+      <div class="workspace-start-actions">
+        <button class="btn btn-primary px-4" type="submit">Set root</button>
+      </div>
+    </form>
   </div>
-</div>
+</section>
 {% endblock %} {% block extra_scripts %}
 <style nonce="{{ csp_nonce }}">
-  .root-hero {
-    max-width: 720px;
+  .workspace-start {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    overflow: auto;
+    padding: 1rem 0.25rem;
   }
-  .root-hero-logo {
-    height: 80px;
-    width: auto;
-    max-width: 100%;
-    image-rendering: auto;
+  .workspace-start-panel {
+    width: min(100%, 36rem);
+    margin: auto;
+    border-radius: 0.85rem;
+    background: var(--ui-bg-elevated);
+    border: 1px solid var(--ui-border-subtle);
+    box-shadow: var(--qf-shadow);
+    overflow: hidden;
   }
-  @media (min-width: 992px) {
-    .root-hero-logo {
-      height: 100px;
-    }
+  .workspace-start-heading {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    background: #101e31;
+    padding: 1.4rem clamp(1rem, 3vw, 1.75rem);
+    color: #fff;
+  }
+  .workspace-start-heading svg {
+    color: #82e4d5;
+    flex-shrink: 0;
+  }
+  .workspace-start-heading h1 {
+    color: inherit;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  #root-form {
+    padding: clamp(1rem, 3vw, 1.75rem);
+  }
+  #root-error {
+    overflow-wrap: anywhere;
+  }
+  .workspace-start-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 1.5rem;
+    border-top: 1px solid var(--ui-border-subtle);
+    padding-top: 1.25rem;
   }
 </style>
 {% if use_minified_assets %} {% set folder_picker_js =

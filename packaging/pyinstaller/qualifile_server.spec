@@ -14,6 +14,8 @@ tutorial_dir = project_root / "docs" / "user_tutorial"
 
 datas = []
 datas += collect_data_files("app", includes=["templates/**"])
+datas += collect_data_files("tzdata")
+datas += collect_data_files("dateutil", includes=["zoneinfo/*.tar.gz"])
 datas += collect_data_files("app", includes=["static/dist/**", "static/img/**", "static/icons/**"])
 datas.append((str(project_root / "README-Portable.txt"), "README-Portable.txt"))
 datas.append((str(notices_file), "THIRD_PARTY_NOTICES.md"))
@@ -22,6 +24,11 @@ datas.append((str(tutorial_dir), "static/user_tutorial"))
 
 hiddenimports = collect_submodules("app")
 hiddenimports += collect_submodules("win32com")
+hiddenimports += collect_submodules("msal")
+hiddenimports += collect_submodules("msal_extensions")
+hiddenimports += collect_submodules("icalendar", filter=lambda name: ".tests" not in name)
+hiddenimports += collect_submodules("dateutil")
+hiddenimports += ["tzdata"]
 
 a = Analysis(
     [str(project_root / "packaging" / "launchers" / "portable_server.py")],

@@ -93,7 +93,7 @@ class StartupDialogController:
                 "prompt",
                 {
                     "browsers": list_browsers() if browsers is None else browsers,
-                    "message": message or "Choose browser before startup:",
+                    "message": message or "Choose a browser",
                 },
             )
         )

@@ -35,6 +35,11 @@ import { releasePreviewForPaths, clearPreview } from '../preview/preview.js';
 import { requestGlobalRefresh } from '../../shared/refresh.js';
 import { normalizePath } from '../../shared/paths.js';
 import { applyTagUpdates } from '../../shared/list.js';
+import {
+  collectDisplayControls,
+  fillDisplayControls,
+  saveDisplay,
+} from '../../shared/calendar_display.js';
 
 let conflictResolver = null;
 let conflictRequest = 0;
@@ -1326,6 +1331,7 @@ function setupSettingsModal() {
       projectsNoteLinesInput ? projectsNoteLinesInput.value : projects.notePreviewLines
     );
     return {
+      calendarDisplay: collectDisplayControls(modal),
       theme: draftTheme || state.theme,
       designMode: getDesignModeSelection(),
       softDelete: softToggle ? !!softToggle.checked : !!settings.softDelete,
@@ -1420,6 +1426,15 @@ function setupSettingsModal() {
   };
 
   const updateSaveButtonState = () => {
+    const calendarEnd = document.getElementById('settings-calendar-end');
+    if (calendarEnd) {
+      const value = collectDisplayControls(modal);
+      calendarEnd.setCustomValidity(
+        Number(value.endHour) > Number(value.startHour)
+          ? ''
+          : 'Choose an end hour later than the start hour.'
+      );
+    }
     if (!saveButton) return;
     if (!settingsBaseline) {
       saveButton.disabled = true;
@@ -1454,6 +1469,7 @@ function setupSettingsModal() {
 
   const applySettingsSnapshot = (snapshot) => {
     if (!snapshot) return;
+    saveDisplay(snapshot.calendarDisplay);
     const prev = {
       theme: state.theme,
       designMode: state.designMode,
@@ -2418,6 +2434,7 @@ function setupSettingsModal() {
       sidebarCompactLockToggle.checked = state.sidebarCompactLocked === true;
     }
     activateSettingsPane(state.settingsPanel.activeSection || 'general');
+    fillDisplayControls(modal);
     updateThemeButtons(draftTheme);
     settingsBaseline = JSON.stringify(collectSettingsSnapshot());
     updateSaveButtonState();
@@ -2614,6 +2631,12 @@ function setupSettingsModal() {
   });
 
   saveButton?.addEventListener('click', async () => {
+    const calendarEnd = document.getElementById('settings-calendar-end');
+    if (calendarEnd && !calendarEnd.checkValidity()) {
+      activateSettingsPane('calendar');
+      calendarEnd.reportValidity();
+      return;
+    }
     const snapshot = collectSettingsSnapshot();
     const currentGreenshotEnabled = normalizeGreenshotEnabled(
       state.settings.greenshot?.enabled,
@@ -2667,7 +2690,12 @@ function setupSettingsModal() {
         return;
       }
     }
-    applySettingsSnapshot(snapshot);
+    try {
+      applySettingsSnapshot(snapshot);
+    } catch (error) {
+      showToast('Preferences could not be saved in this browser.', true);
+      return;
+    }
     persistPreferences();
     settingsBaseline = JSON.stringify(snapshot);
     updateSaveButtonState();

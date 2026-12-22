@@ -110,6 +110,38 @@
           "dest": "docs/portable_windows/licenses/pdfjs-LICENSE.txt"
         }
       ]
+    },
+    {
+      "name": "fullcalendar",
+      "version": "7.1.5",
+      "url": "https://registry.npmjs.org/fullcalendar/-/fullcalendar-7.1.5.tgz",
+      "integrity": "sha512-xWxQ6Mn2GhiwY663/dinfeUTMq7066tJfEdKy5Dxw8UoC1g/Dp3x6bnMapHrX4MaOgxyUsXEdUvMFB6PbZlHpg==",
+      "extract": [
+        {
+          "source": "package/all/global.js",
+          "dest": "app/static/vendor/fullcalendar/global.js"
+        },
+        {
+          "source": "package/themes/classic/global.js",
+          "dest": "app/static/vendor/fullcalendar/theme.js"
+        },
+        {
+          "source": "package/themes/classic/theme.css",
+          "dest": "app/static/vendor/fullcalendar/theme.css"
+        },
+        {
+          "source": "package/skeleton.css",
+          "dest": "app/static/vendor/fullcalendar/skeleton.css"
+        },
+        {
+          "source": "package/LICENSE.md",
+          "dest": "docs/portable_windows/licenses/fullcalendar-LICENSE.txt"
+        },
+        {
+          "source": "package/themes/classic/palette.css",
+          "dest": "app/static/vendor/fullcalendar/palette.css"
+        }
+      ]
     }
   ]
 }

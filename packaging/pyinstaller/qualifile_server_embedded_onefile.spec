@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 block_cipher = None
 import os
@@ -18,7 +18,14 @@ datas = [
 ]
 
 hiddenimports = collect_submodules("app")
+datas += collect_data_files("tzdata")
+datas += collect_data_files("dateutil", includes=["zoneinfo/*.tar.gz"])
 hiddenimports += collect_submodules("win32com")
+hiddenimports += collect_submodules("msal")
+hiddenimports += collect_submodules("msal_extensions")
+hiddenimports += collect_submodules("icalendar", filter=lambda name: ".tests" not in name)
+hiddenimports += collect_submodules("dateutil")
+hiddenimports += ["tzdata"]
 
 a = Analysis(
     [str(project_root / "packaging" / "launchers" / "portable_server_embedded.py")],

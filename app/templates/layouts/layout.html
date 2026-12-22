@@ -110,12 +110,21 @@
       rel="stylesheet"
       href="{{ url_for('static', filename=asset_prefix ~ 'css/prism-theme' ~ css_suffix) }}"
     />
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename=asset_prefix ~ 'css/interface' ~ css_suffix) }}"
+    />
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename=asset_prefix ~ 'css/settings' ~ css_suffix) }}"
+    />
     {% block extra_head %}{% endblock %}
   </head>
   <body class="d-flex flex-column min-vh-100">
     {% set current_endpoint = request.endpoint or '' %} {% set is_workspace = current_endpoint ==
     'pages.workspace' %} {% set is_projects = current_endpoint == 'pages.projects_home' %} {% set
-    is_sync_manager = current_endpoint == 'pages.sync_manager_page' %}
+    is_sync_manager = current_endpoint == 'pages.sync_manager_page' %} {% set is_calendar =
+    current_endpoint == 'pages.calendar_page' %}
     <div class="app-layout d-flex flex-grow-1">
       <aside class="app-sidebar" aria-label="Primary">
         <div class="app-sidebar-inner">
@@ -205,6 +214,28 @@
                 <path d="M3.5 12h17" />
               </svg>
               <span class="app-sidebar-label">Workspace</span>
+            </a>
+            <a
+              class="app-sidebar-link{{ ' active' if is_calendar else '' }}"
+              href="{{ url_for('pages.calendar_page') }}"
+              {%
+              if
+              is_calendar
+              %}aria-current="page"
+              {%
+              endif
+              %}
+            >
+              <svg
+                class="app-sidebar-icon"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <rect x="4" y="5" width="16" height="15" rx="2" />
+                <path d="M8 3v4M16 3v4M4 10h16M8 14h2M14 14h2M8 17h2" />
+              </svg>
+              <span class="app-sidebar-label">Calendar</span>
             </a>
             <a
               class="app-sidebar-link{{ ' active' if is_sync_manager else '' }}"

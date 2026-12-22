@@ -1210,7 +1210,9 @@ nav.navbar .container-fluid {
 
 .app-layout {
     flex: 1 1 auto;
-    min-height: 100vh;
+    height: var(--qf-viewport-height, 100dvh);
+    max-height: var(--qf-viewport-height, 100dvh);
+    min-height: 0;
     background: var(--ui-bg-app, var(--bs-body-bg));
     color: var(--bs-body-color);
     min-width: 0;
@@ -1237,8 +1239,9 @@ nav.navbar .container-fluid {
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
-    min-height: 100vh;
-    max-height: 100vh;
+    height: var(--qf-viewport-height, 100dvh);
+    min-height: 0;
+    max-height: var(--qf-viewport-height, 100dvh);
     position: sticky;
     top: 0;
     overflow-y: auto;
@@ -1470,9 +1473,19 @@ body[data-sidebar-pinned="false"] .app-layout:not(.sidebar-open) .app-sidebar-ic
 }
 
 @media (max-width: 767.98px) {
-    .app-sidebar {
-        --sidebar-width: 200px;
-        padding: 1rem;
+    .app-layout .app-sidebar {
+        --sidebar-width: 56px;
+        padding: 1rem 0.55rem;
+    }
+
+    .app-sidebar .btn-sidebar-pin,
+    .app-sidebar .app-sidebar-title,
+    .app-sidebar .app-sidebar-label {
+        display: none;
+    }
+
+    .app-sidebar .app-sidebar-link {
+        padding-inline: 0.6rem;
     }
 }
 
@@ -1481,6 +1494,7 @@ main.container-fluid {
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
+    min-width: 0;
     overflow: hidden;
 }
 
@@ -1604,8 +1618,22 @@ main.container-fluid {
 }
 
 @media (max-width: 991.98px) {
+    .app-panels {
+        overflow-y: auto;
+    }
+
     .app-panels > .pane {
         width: 100%;
+        height: auto;
+        flex: 1 0 18rem;
+    }
+
+    .app-panels > #preview-pane {
+        flex-basis: 24rem;
+    }
+
+    .pane-resize-handle {
+        display: none;
     }
 
     #tree-pane,
@@ -1858,6 +1886,10 @@ main.container-fluid {
     overflow: hidden;
 }
 
+.pane > .pane-toolbar {
+    flex-shrink: 0;
+}
+
 .preview-file-label {
     max-width: clamp(120px, 20vw, 240px);
     font-weight: 500;
@@ -1931,6 +1963,53 @@ main.container-fluid {
     flex: 1 1 auto;
     min-height: 0;
     display: block;
+}
+
+.preview-document {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    width: 100%;
+}
+
+.preview-document-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border-radius: 0.5rem;
+    background: var(--bs-tertiary-bg);
+}
+
+.preview-document .preview-document-content {
+    display: block;
+    flex: none;
+    width: max-content;
+    min-width: 100%;
+    min-height: 100%;
+    overflow: visible;
+    white-space: pre;
+    margin: 0;
+    padding: 1rem;
+}
+
+.preview-document .preview-document-content > code {
+    display: inline;
+    white-space: inherit;
+}
+
+.preview-document-footer {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding-top: 0.5rem;
 }
 
 #preview-content .metadata {

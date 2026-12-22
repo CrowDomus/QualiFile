@@ -257,7 +257,7 @@ def _select_browser_choice(
         StartupPrefs(mode="default", browser=None, auto_open_on_ready=False, auto_close_on_open=True),
         browsers,
     )
-    controller.begin_browser_prompt(browsers=browsers, message="Choose browser and click Start to launch QualiFile.")
+    controller.begin_browser_prompt(browsers=browsers)
     event = controller.wait_for_browser_choice(timeout=300.0)
     if event is None or event.cancelled:
         startup_log.append("launcher", "browser_prompt_shown=True browser_prompt_cancelled=True")

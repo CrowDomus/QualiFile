@@ -252,6 +252,20 @@ MIGRATIONS: Sequence[Migration] = (
         CREATE INDEX file_rename_batches_root ON file_rename_batches(root_id, created_at);
         """,
     ),
+    Migration(
+        migration_id="0009_outlook_calendar",
+        description="profile-scoped Outlook calendar cache and local preparation",
+        sql="""
+        CREATE TABLE calendar_records (
+            profile_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            record_id TEXT NOT NULL,
+            payload_json TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (profile_id, kind, record_id)
+        );
+        """,
+    ),
 )
 
 

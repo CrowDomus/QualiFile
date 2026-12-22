@@ -84,6 +84,8 @@ const elements = {
 
 const DEFAULT_TOOL_COLORS = buildDefaultToolColors(elements);
 const contextBoundWrappers = new WeakSet();
+const stageReadiness = new WeakMap();
+let modalShown = false;
 
 const state = {
   konvaPromise: null,
@@ -383,7 +385,7 @@ export async function openAnnotationModal(options = {}) {
 }
 
 function hasUnsavedChanges() {
-  if (!state.annotationsGroup) return false;
+  if (!state.annotationsGroup || !stageReadiness.get(state.stage)?.ready) return false;
   if (state.pdf) {
     state.pdf.update(annotationDocument());
     return state.pdf.dirty;
@@ -444,6 +446,7 @@ async function preparePdfModal(options) {
   updateDocumentControls(true);
   setOverlay(true, 'Loading PDF...');
   elements.actionSave.disabled = true;
+  elements.modal.querySelector('.annotate-header-toolbar').inert = true;
   bindModalEvents();
   showModal();
   try {
@@ -453,6 +456,7 @@ async function preparePdfModal(options) {
       return;
     }
     state.pdf = session;
+    elements.modal.querySelector('.annotate-header-toolbar').inert = false;
     await navigatePdfPage(0, true);
   } catch (error) {
     if (generation === state.generation) setOverlay(true, error.message);
@@ -484,7 +488,7 @@ async function navigatePdfPage(index, initial = false) {
     state.image = canvas;
     state.imageSize = { width: session.current.width, height: session.current.height };
     state.zoom = 1;
-    initializeStage();
+    if (!(await initializeStage())) return;
     installDocument(session.current);
     const history = session.histories.get(index);
     state.historyManager = history?.manager || createHistoryManager();
@@ -513,7 +517,8 @@ async function prepareModal(options) {
   resetState();
   const generation = state.generation;
   updateDocumentControls(false);
-  elements.actionSave.disabled = false;
+  elements.actionSave.disabled = true;
+  elements.modal.querySelector('.annotate-header-toolbar').inert = true;
   state.filePath = options.path;
   state.expectedHash = options.saved.hash;
   state.fileName = options.displayName || options.name || options.path || 'image.png';
@@ -542,7 +547,7 @@ async function prepareModal(options) {
   const image = new Image();
   image.decoding = 'async';
   const ready = new Promise((resolve, reject) => {
-    image.onload = () => {
+    image.onload = async () => {
       if (generation !== state.generation) {
         resolve(false);
         return;
@@ -552,11 +557,20 @@ async function prepareModal(options) {
         width: image.naturalWidth || image.width || 1,
         height: image.naturalHeight || image.height || 1,
       };
-      initializeStage();
-      installDocument(options.saved.document);
-      state.savedDocumentSnapshot = JSON.stringify(annotationDocument());
-      setOverlay(false);
-      resolve(true);
+      try {
+        if (!(await initializeStage()) || generation !== state.generation) {
+          resolve(false);
+          return;
+        }
+        installDocument(options.saved.document);
+        state.savedDocumentSnapshot = JSON.stringify(annotationDocument());
+        elements.modal.querySelector('.annotate-header-toolbar').inert = false;
+        elements.actionSave.disabled = false;
+        setOverlay(false);
+        resolve(true);
+      } catch (error) {
+        reject(error);
+      }
     };
     image.onerror = () => {
       if (generation !== state.generation) {
@@ -629,7 +643,13 @@ function resetState() {
 function bindModalEvents() {
   if (elements.modal.dataset.annotateBound === 'true') return;
 
+  elements.modal.addEventListener('shown.bs.modal', () => {
+    modalShown = true;
+    fitStageToWrapper();
+  });
+
   elements.modal.addEventListener('hidden.bs.modal', () => {
+    modalShown = false;
     state.generation += 1;
     state.pdf?.destroy();
     state.pdf = null;
@@ -1065,6 +1085,9 @@ function initializeStage() {
     width: Math.max(rect.width, panels ? 1 : 300),
     height: Math.max(rect.height, panels ? 1 : 300),
   });
+  const ready = new Promise((resolve) => {
+    stageReadiness.set(state.stage, { ready: false, resolve });
+  });
   state.workspaceLayer = new konva.Layer();
   state.transformerLayer = new konva.Layer();
   state.contentGroup = new konva.Group({ listening: true });
@@ -1104,23 +1127,13 @@ function initializeStage() {
     });
     contextBoundWrappers.add(elements.stageWrapper);
   }
-  const initializedStage = state.stage;
-  const applyInitialView = () => {
-    if (state.stage !== initializedStage) return;
-    resetView(true);
-  };
-  applyInitialView();
-  if (typeof window !== 'undefined') {
-    if (typeof window.requestAnimationFrame === 'function') {
-      window.requestAnimationFrame(applyInitialView);
-    }
-    window.setTimeout(applyInitialView, 160);
-  }
   initializeHistory();
   attachStageEvents();
   attachKeyboard();
   observeStageResize();
+  fitStageToWrapper();
   updateStatusMessage();
+  return ready;
 }
 
 function teardownStage() {
@@ -1129,6 +1142,8 @@ function teardownStage() {
     state.resizeObserver = null;
   }
   if (state.stage) {
+    stageReadiness.get(state.stage)?.resolve(false);
+    stageReadiness.delete(state.stage);
     state.stage.destroy();
   }
   state.stage = null;
@@ -1149,21 +1164,36 @@ function observeStageResize() {
   const observedStage = state.stage;
   state.resizeObserver = new ResizeObserver(() => {
     if (!state.stage || state.stage !== observedStage) return;
-    const rect = elements.stageWrapper.getBoundingClientRect();
-    state.stage.size({
-      width: Math.max(rect.width, panels ? 1 : 300),
-      height: Math.max(rect.height, panels ? 1 : 300),
-    });
-    fitContentToStage(false);
+    fitStageToWrapper();
   });
   state.resizeObserver.observe(elements.stageWrapper);
+}
+
+function fitStageToWrapper() {
+  if (!state.stage || !modalShown || !elements.stageWrapper) return;
+  const rect = elements.stageWrapper.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  const readiness = stageReadiness.get(state.stage);
+  const initial = readiness?.ready !== true;
+  if (!initial && state.stage.width() === rect.width && state.stage.height() === rect.height)
+    return;
+  state.stage.size({ width: rect.width, height: rect.height });
+  fitContentToStage(initial);
+  if (readiness && initial) {
+    readiness.ready = true;
+    readiness.resolve(true);
+  }
 }
 
 function attachStageEvents() {
   if (!state.stage) return;
   const eventStage = state.stage;
   const canInteract = () =>
-    state.stage === eventStage && !state.saving && !state.navigationBusy && !panels?.busy;
+    state.stage === eventStage &&
+    stageReadiness.get(eventStage)?.ready &&
+    !state.saving &&
+    !state.navigationBusy &&
+    !panels?.busy;
   state.stage.on('mousedown touchstart', (evt) => {
     if (!canInteract()) return;
     if (!state.stage || !state.contentGroup) return;
@@ -1800,7 +1830,13 @@ function attachKeyboard() {
   if (state.keyHandler) return;
   state.keyHandler = (event) => {
     if (!elements.modal.classList.contains('show')) return;
-    if (state.saving || state.navigationBusy || panels?.busy) return;
+    if (
+      state.saving ||
+      state.navigationBusy ||
+      panels?.busy ||
+      !stageReadiness.get(state.stage)?.ready
+    )
+      return;
     // Nested dialogs and typing fields own their normal browser shortcuts.
     if (
       event.target.closest?.('.modal') !== elements.modal ||
@@ -1912,6 +1948,7 @@ function updateToolButtons(tool) {
     clearSelection();
   }
   updateStatusMessage();
+  fitStageToWrapper();
 }
 
 function setSelection(nodes) {

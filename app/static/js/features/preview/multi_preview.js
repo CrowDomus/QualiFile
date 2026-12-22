@@ -4,6 +4,7 @@ import { findItem } from '../../shared/list.js';
 import { warnDiagnostic } from '../../shared/diagnostics.js';
 import { attachPdfFrame } from './pdf_frame.js';
 import { canAnnotatePreview, launchPreviewAnnotation } from './annotation_launch.js';
+import { mountTextReader } from './text_reader.js';
 
 const modalElement = document.getElementById('modal-multi-preview');
 const gridElement = document.getElementById('multi-preview-grid');
@@ -64,11 +65,14 @@ let activeCardPath = null;
 let zOrderSeed = 10;
 let gridResizeObserver = null;
 let pdfDisposers = [];
+let textDisposers = [];
 let annotationActive = false;
 
-function releasePdfFrames() {
+function releasePreviewResources() {
   pdfDisposers.forEach((dispose) => dispose());
   pdfDisposers = [];
+  textDisposers.forEach((dispose) => dispose());
+  textDisposers = [];
 }
 
 if (modalElement) {
@@ -164,7 +168,7 @@ function prepareTargets(input) {
 }
 
 function setLoadingState() {
-  releasePdfFrames();
+  releasePreviewResources();
   if (gridElement) {
     gridElement.innerHTML =
       '<div class="multi-preview-placeholder text-muted">Loading previews...</div>';
@@ -173,7 +177,7 @@ function setLoadingState() {
 }
 
 function renderEntries(entries) {
-  releasePdfFrames();
+  releasePreviewResources();
   if (!gridElement) return;
   latestEntries = entries;
   cardElements.clear();
@@ -518,7 +522,7 @@ function isInteractiveTarget(target) {
 }
 
 function resetMultiPreview() {
-  releasePdfFrames();
+  releasePreviewResources();
   if (gridElement) {
     gridElement.innerHTML =
       '<div class="multi-preview-placeholder text-muted">Select files to view them side by side.</div>';
@@ -835,46 +839,20 @@ function renderPdfContent(container, entry) {
 
 function renderTextContent(container, entry, state) {
   container.innerHTML = '';
-  const viewport = document.createElement('div');
-  viewport.className = 'multi-preview-viewport scrollable';
-  const wrapper = document.createElement('div');
-  wrapper.className = 'multi-preview-content';
-  const pre = document.createElement('pre');
-  pre.className = 'multi-preview-text';
-  pre.textContent = entry.data.content || '';
-  wrapper.appendChild(pre);
-  viewport.appendChild(wrapper);
-  container.appendChild(viewport);
-
-  state.contentElement = wrapper;
-  state.viewport = viewport;
+  const reader = mountTextReader(container, {
+    path: entry.path,
+    data: entry.data,
+    contentClass: 'multi-preview-text',
+  });
+  textDisposers.push(reader.dispose);
+  state.contentElement = reader.contentElement;
+  state.viewport = reader.viewport;
   applyTransforms(state);
-  enableWheelZoom(viewport, state);
+  enableWheelZoom(reader.viewport, state);
 }
 
 function renderCodeContent(container, entry, state) {
-  container.innerHTML = '';
-  const viewport = document.createElement('div');
-  viewport.className = 'multi-preview-viewport scrollable';
-  const wrapper = document.createElement('div');
-  wrapper.className = 'multi-preview-content';
-  const pre = document.createElement('pre');
-  const language = String(entry.data.language || 'plain').toLowerCase();
-  const languageClass = `language-${language}`;
-  pre.className = `multi-preview-text ${languageClass}`;
-  pre.dataset.language = language;
-  const code = document.createElement('code');
-  code.className = languageClass;
-  code.textContent = entry.data.content || '';
-  pre.appendChild(code);
-  wrapper.appendChild(pre);
-  viewport.appendChild(wrapper);
-  container.appendChild(viewport);
-  state.contentElement = wrapper;
-  state.viewport = viewport;
-  applyTransforms(state);
-  highlightCodeBlock(code);
-  enableWheelZoom(viewport, state);
+  renderTextContent(container, entry, state);
 }
 
 function renderNoticeContent(container, entry, state) {
@@ -987,14 +965,4 @@ function deriveNameFromPath(path) {
   const normalized = path.replace(/\\/g, '/');
   const parts = normalized.split('/');
   return parts.pop() || normalized;
-}
-
-function highlightCodeBlock(codeElement) {
-  const prism = window.Prism;
-  if (!prism || typeof prism.highlightElement !== 'function') return;
-  try {
-    prism.highlightElement(codeElement);
-  } catch (error) {
-    warnDiagnostic('SyntaxHighlightFailure', error);
-  }
 }

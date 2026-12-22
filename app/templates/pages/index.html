@@ -1,4 +1,10 @@
-{% extends "layouts/layout.html" %} {% block title %}QualiFile{% endblock %} {% block nav_actions %}
+{% extends "layouts/layout.html" %} {% block title %}QualiFile{% endblock %} {% block extra_head %}
+<link
+  id="workspace-view-style"
+  rel="stylesheet"
+  href="{{ url_for('static', filename=asset_prefix ~ 'css/workspace' ~ css_suffix) }}"
+/>
+{% endblock %} {% block nav_actions %}
 <div class="toolbar-container workspace-toolbar" id="toolbar-container">
   <div class="toolbar-navigation" id="toolbar-navigation">
     <div class="btn-group btn-group-sm" role="group" aria-label="Navigation controls">
@@ -434,6 +440,10 @@
               checked
             />
             <label class="form-check-label" for="layout-preview">Preview pane</label>
+          </div>
+          <div class="form-check mt-2 border-top pt-2">
+            <input class="form-check-input" type="checkbox" id="workspace-classic" />
+            <label class="form-check-label" for="workspace-classic">Classic layout</label>
           </div>
         </div>
       </div>

@@ -1,4 +1,9 @@
-import { initImageHistory } from '../features/preview/image_history.js';
+import {
+  fetchVersions,
+  initImageHistory,
+  restoreImage,
+  supportedImage,
+} from '../features/preview/image_history.js';
 import {
   state,
   selectionArray,
@@ -50,7 +55,7 @@ import {
   launchGreenshot,
   assignTagsToPath,
 } from '../shared/api.js';
-import { clearPreview, showPreview } from '../features/preview/preview.js';
+import { clearPreview, getPreviewedItem, showPreview } from '../features/preview/preview.js';
 import { initContextMenu } from '../features/explorer/context_menu.js';
 import { isInvalidDestination, normalizePath } from '../shared/paths.js';
 import { GLOBAL_REFRESH_EVENT, requestGlobalRefresh } from '../shared/refresh.js';
@@ -64,8 +69,11 @@ import { initProfileModal } from '../features/user_profile/profile_modal.js';
 import { initProfileController } from '../features/user_profile/profile_controller.js';
 import { consumeRevealIntent } from '../features/workspace/reveal_intent.js';
 import { initWorkspaceRootSwitcher } from '../features/workspace/root_switcher.js';
+import { initWorkspaceView } from '../features/workspace/view.js';
+import { visiblePanes, workspaceView } from '../shared/workspace_view.js';
 import { initTaskAlertsHeader } from '../features/task_alerts/header_alert_icon.js';
 import { warnDiagnostic } from '../shared/diagnostics.js';
+import { observeViewport } from '../shared/viewport.js';
 
 const MIN_PANE_WIDTH = 220;
 const WORKSPACE_DESKTOP_MIN_WIDTH = 992;
@@ -91,6 +99,7 @@ let captureDetailsSaved = false;
 let captureDetailsDefaultName = '';
 let captureDetailsSelectedPath = '.';
 let pendingCaptureBlob = null;
+let cancelPaneResize = null;
 const captureSelectedTags = new Set();
 
 function pathExtension(path) {
@@ -235,6 +244,18 @@ window.addEventListener('DOMContentLoaded', async () => {
   bindDragAndDrop();
   setupResizeHandles();
   initLayoutControls();
+  const panels = document.querySelector('.app-panels');
+  let lastLayoutSize = '';
+  observeViewport(panels, () => {
+    const size = `${panels?.clientWidth}:${panels?.clientHeight}:${isWorkspaceDesktopLayout()}`;
+    if (size === lastLayoutSize) return;
+    lastLayoutSize = size;
+    cancelPaneResize?.();
+    applyLayout();
+  });
+  if (panels) {
+    new MutationObserver(() => applyLayout()).observe(panels, { childList: true });
+  }
   initToolbarMode();
   setGreenshotActionVisibility();
   initWorkspaceRootSwitcher();
@@ -245,6 +266,18 @@ window.addEventListener('DOMContentLoaded', async () => {
   updateNavigationButtons();
   refreshPdfActionState();
   document.addEventListener('qualifile:reset-layout', handleLayoutReset);
+  initWorkspaceView({
+    applyLayout,
+    navigateToPath,
+    handleFolderChange,
+    openSettingsModal,
+    clearPreview,
+    getPreviewedItem,
+    showPreview,
+    fetchVersions,
+    restoreImage,
+    supportedImage,
+  });
 });
 
 document.addEventListener(GLOBAL_REFRESH_EVENT, (event) => {
@@ -414,7 +447,7 @@ function pulseRevealSelection(item, attempt = 0) {
     typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
       ? CSS.escape
       : (value) => String(value).replace(/"/g, '\\"');
-  const escaped = escapeSelector(normalized);
+  const escaped = escapeSelector(typeof item === 'string' ? normalized : targetPath);
   const element =
     state.viewMode === 'grid'
       ? document.querySelector(`.file-card[data-path="${escaped}"]`)
@@ -572,7 +605,8 @@ function initLayoutControls() {
     if (!pane) return;
     toggle.checked = state.layout[pane] ?? true;
     toggle.addEventListener('change', () => {
-      state.layout[pane] = toggle.checked;
+      state.layout = { ...visiblePanes(state.layout), [pane]: toggle.checked };
+      workspaceView.mode = 'browse';
       persistPreferences();
       applyLayout();
     });
@@ -582,20 +616,25 @@ function initLayoutControls() {
 
 /** Apply saved layout preferences to the panes. */
 function applyLayout() {
-  const panes = {
-    tree: document.getElementById('tree-pane'),
-    list: document.getElementById('list-pane'),
-    preview: document.getElementById('preview-pane'),
-  };
+  const panes = Object.fromEntries(
+    getWorkspacePaneEntries(document.querySelector('.app-panels')).map(({ key, element }) => [
+      key,
+      element,
+    ])
+  );
   const visible = [];
   Object.entries(panes).forEach(([key, element]) => {
-    if (!element) return;
-    const isVisible = state.layout[key] !== false;
+    if (!element || !element.closest('.app-panels')) return;
+    const isVisible = visiblePanes(state.layout)[key] !== false;
     element.style.display = isVisible ? '' : 'none';
     if (isVisible) {
       visible.push(key);
     }
   });
+  if (!isWorkspaceDesktopLayout()) {
+    resetLayoutStyles();
+    return;
+  }
   if (visible.length === 3) {
     resetLayoutStyles();
     restoreWorkspacePaneSizes();
@@ -630,6 +669,14 @@ function applyLayout() {
   visible.forEach((paneKey) => {
     const pane = panes[paneKey];
     if (!pane) return;
+    if (workspaceView.mode === 'review' && key === 'list-preview') {
+      pane.style.flex = paneKey === 'list' ? '0 0 clamp(295px,25vw,440px)' : '1 1 0%';
+      return;
+    }
+    if (workspaceView.mode === 'files' && key === 'list-tree') {
+      pane.style.flex = paneKey === 'tree' ? '0 0 clamp(190px,17vw,310px)' : '1 1 0%';
+      return;
+    }
     const sizing = preset[paneKey] || '0 0 50%';
     pane.style.flex = sizing;
     pane.style.maxWidth = sizing.split(' ')[2] || '50%';
@@ -1385,6 +1432,7 @@ function showThumbnail(path) {
 function setupResizeHandles() {
   document.querySelectorAll('.pane-resize-handle').forEach((handle) => {
     handle.addEventListener('pointerdown', (event) => {
+      if (!isWorkspaceDesktopLayout() || event.button !== 0) return;
       event.preventDefault();
       const pane = handle.closest('.pane');
       if (!pane) return;
@@ -1412,15 +1460,22 @@ function setupResizeHandles() {
         setPaneWidth(neighbor, newNeighborWidth);
       };
       const onUp = () => {
+        finishResize();
+        persistWorkspacePaneSizes();
+      };
+      const finishResize = () => {
         if (handle.releasePointerCapture && handle.hasPointerCapture?.(event.pointerId)) {
           handle.releasePointerCapture(event.pointerId);
         }
         document.removeEventListener('pointermove', onMove);
         document.removeEventListener('pointerup', onUp);
-        persistWorkspacePaneSizes();
+        document.removeEventListener('pointercancel', finishResize);
+        cancelPaneResize = null;
       };
+      cancelPaneResize = finishResize;
       document.addEventListener('pointermove', onMove);
       document.addEventListener('pointerup', onUp);
+      document.addEventListener('pointercancel', finishResize);
     });
   });
 }
@@ -1429,11 +1484,12 @@ function setupResizeHandles() {
 function handleLayoutReset() {
   resetLayoutStyles();
   clearWorkspacePaneSizes();
+  applyLayout();
 }
 
 /** Clear inline sizing applied by manual resizing. */
 function resetLayoutStyles() {
-  document.querySelectorAll('.pane').forEach((pane) => {
+  document.querySelectorAll('.app-panels > .pane').forEach((pane) => {
     pane.style.flex = '';
     pane.style.width = '';
     pane.style.maxWidth = '';
@@ -1493,6 +1549,7 @@ function clearWorkspacePaneSizes() {
 }
 
 function persistWorkspacePaneSizes() {
+  if (workspaceView.mode !== 'browse') return;
   if (!isWorkspaceDesktopLayout()) return;
   const container = document.querySelector('.app-panels');
   const entries = getWorkspacePaneEntries(container);
@@ -1545,14 +1602,13 @@ function restoreWorkspacePaneSizes() {
 function clampWorkspacePaneWidths(desiredWidths, availableWidth) {
   if (!Array.isArray(desiredWidths) || desiredWidths.length === 0) return null;
   if (!Number.isFinite(availableWidth) || availableWidth <= 0) return null;
-  const minTotal = MIN_PANE_WIDTH * desiredWidths.length;
-  if (availableWidth < minTotal) return null;
+  const minimumWidth = Math.min(MIN_PANE_WIDTH, Math.floor(availableWidth / desiredWidths.length));
   const sanitized = desiredWidths.map((value) =>
     Number.isFinite(value) && value > 0 ? value : MIN_PANE_WIDTH
   );
   const totalDesired = sanitized.reduce((sum, value) => sum + value, 0) || 1;
   const scaled = sanitized.map((value) => (value / totalDesired) * availableWidth);
-  const clamped = scaled.map((value) => Math.max(MIN_PANE_WIDTH, Math.round(value)));
+  const clamped = scaled.map((value) => Math.max(minimumWidth, Math.round(value)));
   let total = clamped.reduce((sum, value) => sum + value, 0);
   if (total > availableWidth) {
     let overflow = total - availableWidth;
@@ -1561,7 +1617,7 @@ function clampWorkspacePaneWidths(desiredWidths, availableWidth) {
       .sort((a, b) => b.width - a.width);
     for (const { index } of indices) {
       if (overflow <= 0) break;
-      const reducible = clamped[index] - MIN_PANE_WIDTH;
+      const reducible = clamped[index] - minimumWidth;
       if (reducible <= 0) continue;
       const reduction = Math.min(reducible, overflow);
       clamped[index] -= reduction;
@@ -1594,5 +1650,5 @@ function setPaneWidth(pane, width) {
   pane.style.flex = `0 0 ${width}px`;
   pane.style.maxWidth = `${width}px`;
   pane.style.width = `${width}px`;
-  pane.style.minWidth = `${MIN_PANE_WIDTH}px`;
+  pane.style.minWidth = `${Math.min(MIN_PANE_WIDTH, width)}px`;
 }

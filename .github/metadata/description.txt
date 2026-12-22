@@ -1,1 +1,1 @@
-A Flask application for managing local file workspaces with previews, metadata validation, project tracking, and Windows portable packaging.
+Local file workspaces, document previews and annotations, projects and calendars in a portable Windows application.

@@ -1,0 +1,606 @@
+{% extends "layouts/layout.html" %} {% block title %}Calendar - QualiFile{% endblock %} {% block
+extra_head %} {% set vendor_prefix = 'dist/vendor/' if use_minified_assets else 'vendor/' %}
+<link
+  rel="stylesheet"
+  href="{{ url_for('static', filename=vendor_prefix ~ 'fullcalendar/skeleton.css') }}"
+/>
+<link
+  rel="stylesheet"
+  href="{{ url_for('static', filename=vendor_prefix ~ 'fullcalendar/theme.css') }}"
+/>
+<link
+  rel="stylesheet"
+  href="{{ url_for('static', filename=vendor_prefix ~ 'fullcalendar/palette.css') }}"
+/>
+<link
+  rel="stylesheet"
+  href="{{ url_for('static', filename=('dist/css/calendar.min.css' if use_minified_assets else 'css/calendar.css')) }}"
+/>
+{% endblock %} {% block nav_actions %}
+<div class="toolbar-container align-items-center">
+  <div class="toolbar-brand"><span class="fw-semibold text-body-emphasis">Calendar</span></div>
+</div>
+{% endblock %} {% block content %}
+<section id="calendar-page" class="qcal" aria-label="Calendars">
+  <header class="qcal-toolbar">
+    <div class="qcal-heading">
+      <span class="qcal-eyebrow">YOUR TIME, TOGETHER</span>
+      <h1>Calendar</h1>
+    </div>
+    <div class="qcal-toolbar-actions">
+      <button
+        class="btn btn-outline-secondary"
+        id="calendar-filters-toggle"
+        type="button"
+        aria-controls="calendar-filters"
+        aria-expanded="false"
+      >
+        Filters
+      </button>
+      <span id="calendar-sync-status" class="qcal-status" role="status">Loading calendars...</span>
+      <button
+        class="btn btn-outline-secondary"
+        id="calendar-refresh"
+        type="button"
+        title="Refresh calendars"
+      >
+        Refresh
+      </button>
+      <button class="btn btn-outline-secondary" id="calendar-accounts-button" type="button">
+        Calendars
+      </button>
+      <button class="btn btn-primary" id="calendar-new" type="button" disabled>+ New item</button>
+    </div>
+  </header>
+  <div id="calendar-message" class="qcal-message qcal-notice" hidden>
+    <span id="calendar-message-text" role="status"></span>
+    <button
+      id="calendar-message-close"
+      type="button"
+      class="btn qcal-close"
+      aria-label="Dismiss calendar message"
+    >
+      &#215;
+    </button>
+  </div>
+  <div class="qcal-layout">
+    <aside
+      id="calendar-filters"
+      class="qcal-sidebar"
+      aria-label="Calendar filters"
+      data-open="false"
+    >
+      <details open class="qcal-filter-section">
+        <summary>Jump to a date</summary>
+        <div id="calendar-mini" class="qcal-mini"></div>
+      </details>
+      <details open class="qcal-filter-section">
+        <summary>My calendars</summary>
+        <div id="calendar-account-list"></div>
+        <button
+          type="button"
+          id="calendar-connect-side"
+          class="btn btn-outline-secondary btn-sm w-100 mt-3"
+        >
+          Add calendar
+        </button>
+      </details>
+      <details open class="qcal-filter-section">
+        <summary>Find an item</summary>
+        <label for="calendar-search" class="visually-hidden">Search displayed period</label
+        ><input
+          type="search"
+          id="calendar-search"
+          class="form-control"
+          placeholder="Search this period"
+          maxlength="200"
+        /><label for="calendar-project-filter" class="form-label mt-3">Project</label
+        ><select class="form-select" id="calendar-project-filter">
+          <option value="">All projects</option></select
+        ><label class="qcal-check mt-3"
+          ><input type="checkbox" id="calendar-weekends" /> Show weekends</label
+        >
+      </details>
+      <button type="button" class="btn btn-outline-secondary btn-sm" id="calendar-drafts-button">
+        Local drafts <span id="calendar-draft-count"></span>
+      </button>
+      <p class="qcal-footnote">Your local notes and document links stay in QualiFile.</p>
+    </aside>
+    <div class="qcal-center">
+      <div class="qcal-datebar">
+        <div class="qcal-date-actions">
+          <button
+            class="btn btn-outline-secondary"
+            id="calendar-prev"
+            aria-label="Previous period"
+            type="button"
+          >
+            &#8249;</button
+          ><button
+            class="btn btn-outline-secondary"
+            id="calendar-next"
+            aria-label="Next period"
+            type="button"
+          >
+            &#8250;</button
+          ><button class="btn btn-outline-secondary" id="calendar-today" type="button">
+            Today
+          </button>
+        </div>
+        <h2 id="calendar-period"></h2>
+        <div class="btn-group" role="group" aria-label="Calendar view">
+          <button type="button" data-calendar-view="timeGridDay" class="btn btn-outline-secondary">
+            Day</button
+          ><button
+            type="button"
+            data-calendar-view="timeGridWeek"
+            class="btn btn-outline-secondary"
+          >
+            Week</button
+          ><button
+            type="button"
+            data-calendar-view="dayGridMonth"
+            class="btn btn-outline-secondary"
+          >
+            Month</button
+          ><button type="button" data-calendar-view="listWeek" class="btn btn-outline-secondary">
+            Agenda
+          </button>
+        </div>
+      </div>
+      <div id="calendar-setup" class="qcal-setup" hidden>
+        <span class="qcal-setup-icon" aria-hidden="true">&#9638;</span>
+        <div>
+          <h2>Bring your calendars together</h2>
+          <p>
+            Create a local calendar for meetings and tasks, or add an Outlook calendar. Local
+            calendars work offline without an account.
+          </p>
+          <button class="btn btn-primary" id="calendar-setup-button" type="button">
+            Add calendar
+          </button>
+        </div>
+      </div>
+      <div id="calendar-grid" aria-label="Calendar"></div>
+      <p class="qcal-footnote qcal-timezone" id="calendar-timezone"></p>
+    </div>
+    <aside id="calendar-detail" class="qcal-detail" aria-label="Meeting details" hidden></aside>
+  </div>
+</section>
+<dialog id="calendar-accounts-dialog" class="qcal-dialog" aria-labelledby="calendar-accounts-title">
+  <header>
+    <div>
+      <span class="qcal-eyebrow">YOUR CALENDARS</span>
+      <h2 id="calendar-accounts-title">Manage calendars</h2>
+    </div>
+    <button type="button" class="btn qcal-close" data-close-dialog aria-label="Close accounts">
+      &#215;
+    </button>
+  </header>
+  <div class="qcal-dialog-body">
+    <div id="calendar-connection-message" class="qcal-message" role="status" hidden></div>
+    <div id="calendar-accounts-settings"></div>
+    <div class="qcal-connection-tabs" role="tablist" aria-label="Connection method">
+      <button
+        id="calendar-mode-local"
+        type="button"
+        role="tab"
+        aria-controls="calendar-local-panel"
+        aria-selected="true"
+        tabindex="0"
+      >
+        Local calendar
+      </button>
+      <button
+        id="calendar-mode-ics"
+        type="button"
+        role="tab"
+        aria-controls="calendar-ics-panel"
+        aria-selected="false"
+        tabindex="-1"
+      >
+        ICS subscription
+      </button>
+      <button
+        id="calendar-mode-outlook"
+        type="button"
+        role="tab"
+        aria-controls="calendar-outlook-panel"
+        aria-selected="false"
+        tabindex="-1"
+      >
+        Outlook connection
+      </button>
+    </div>
+    <section id="calendar-local-panel" role="tabpanel" aria-labelledby="calendar-mode-local">
+      <p class="small text-muted">
+        Plan meetings and tasks in QualiFile. Stored in this profile, available offline, with no
+        invitations sent.
+      </p>
+      <form id="calendar-local-form">
+        <label for="calendar-local-name" class="form-label">Local calendar name</label>
+        <input
+          id="calendar-local-name"
+          class="form-control"
+          maxlength="120"
+          required
+          placeholder="My planning"
+        />
+        <div class="qcal-inline">
+          <label for="calendar-local-color" class="form-label mb-0">Color</label>
+          <input id="calendar-local-color" type="color" value="#227071" />
+        </div>
+        <div class="qcal-inline">
+          <button id="calendar-local-submit" type="submit" class="btn btn-primary">
+            Create calendar
+          </button>
+          <button id="calendar-local-cancel" type="button" class="btn btn-outline-secondary" hidden>
+            Cancel edit
+          </button>
+        </div>
+      </form>
+    </section>
+    <section id="calendar-ics-panel" role="tabpanel" aria-labelledby="calendar-mode-ics" hidden>
+      <p class="small text-muted">
+        Use the ICS link from Outlook's Publish a calendar settings. No Microsoft application setup
+        is needed.
+      </p>
+      <form id="calendar-ics-form" autocomplete="off">
+        <label for="calendar-ics-name" class="form-label">Calendar name</label>
+        <input
+          id="calendar-ics-name"
+          class="form-control"
+          maxlength="120"
+          required
+          placeholder="Work calendar"
+        />
+        <label for="calendar-ics-url" id="calendar-ics-url-label" class="form-label mt-3"
+          >Private ICS link</label
+        >
+        <div class="qcal-secret-field">
+          <input
+            id="calendar-ics-url"
+            type="password"
+            class="form-control"
+            maxlength="8192"
+            required
+            autocomplete="off"
+            spellcheck="false"
+            autocapitalize="none"
+            aria-describedby="calendar-ics-privacy"
+            placeholder="https://outlook.office365.com/.../calendar.ics"
+          />
+          <button
+            id="calendar-ics-show"
+            type="button"
+            class="btn btn-outline-secondary"
+            aria-label="Show ICS link"
+            aria-pressed="false"
+          >
+            Show
+          </button>
+        </div>
+        <p id="calendar-ics-privacy" class="small text-muted mt-2">
+          Keep this link private. Anyone with it can read the details published by Outlook.
+        </p>
+        <label for="calendar-ics-timezone" class="form-label">Fallback time zone</label>
+        <select
+          id="calendar-ics-timezone"
+          class="form-select"
+          aria-describedby="calendar-ics-timezone-help"
+        ></select>
+        <p id="calendar-ics-timezone-help" class="small text-muted mt-2">
+          Used only when an event does not specify a time zone.
+        </p>
+        <div class="qcal-inline">
+          <button id="calendar-ics-submit" type="submit" class="btn btn-primary">
+            Add subscription
+          </button>
+          <button id="calendar-ics-cancel" type="button" class="btn btn-outline-secondary" hidden>
+            Cancel edit
+          </button>
+        </div>
+      </form>
+      <p class="qcal-footnote">
+        Read-only, with periodic updates while QualiFile is running. Edit meetings in Outlook. Notes
+        and colors stay in QualiFile.
+      </p>
+    </section>
+    <section
+      id="calendar-outlook-panel"
+      role="tabpanel"
+      aria-labelledby="calendar-mode-outlook"
+      hidden
+    >
+      <p class="small text-muted">
+        Connect through Microsoft for calendar synchronization and optional editing, subject to your
+        organization's approval.
+      </p>
+      <button type="button" id="calendar-connect" class="btn btn-primary">
+        Connect an Outlook account
+      </button>
+      <details id="calendar-outlook-setup" class="qcal-admin mt-4">
+        <summary>Microsoft application setup</summary>
+        <p class="small text-muted mt-2">
+          Your administrator can register a multitenant public desktop application in Microsoft
+          Entra with a localhost redirect. Only the application ID is needed here.
+        </p>
+        <label for="calendar-client-id" class="form-label">Application (client) ID</label
+        ><input
+          id="calendar-client-id"
+          class="form-control"
+          placeholder="00000000-0000-0000-0000-000000000000"
+          autocomplete="off"
+        /><button type="button" id="calendar-save-settings" class="btn btn-outline-secondary mt-2">
+          Save configuration
+        </button>
+        <p class="small text-muted mt-2">
+          Never enter a password or client secret. Microsoft sign-in opens separately. Your
+          organization may require approval.
+        </p>
+      </details>
+    </section>
+  </div>
+</dialog>
+<dialog
+  id="calendar-editor"
+  class="qcal-dialog qcal-editor"
+  aria-labelledby="calendar-editor-title"
+>
+  <form id="calendar-event-form">
+    <header>
+      <div>
+        <span id="calendar-editor-eyebrow" class="qcal-eyebrow">MEETING</span>
+        <h2 id="calendar-editor-title">New meeting</h2>
+      </div>
+      <button
+        type="button"
+        class="btn qcal-close"
+        data-close-dialog
+        aria-label="Close meeting editor"
+      >
+        &#215;
+      </button>
+    </header>
+    <div class="qcal-dialog-body">
+      <div id="calendar-editor-message" role="alert" class="qcal-message" hidden></div>
+      <label for="meeting-title" class="form-label">Title</label
+      ><input
+        id="meeting-title"
+        class="form-control qcal-title-input"
+        maxlength="255"
+        required
+        placeholder="Add a title"
+      />
+      <div class="qcal-form-grid" id="meeting-destination-grid">
+        <div>
+          <label for="meeting-account" class="form-label">Save to</label
+          ><select id="meeting-account" class="form-select" required></select>
+        </div>
+        <div id="meeting-calendar-wrap">
+          <label for="meeting-calendar" class="form-label">Calendar</label
+          ><select id="meeting-calendar" class="form-select" required></select>
+        </div>
+      </div>
+      <div class="qcal-form-grid" data-local-only hidden>
+        <div>
+          <label for="meeting-kind" class="form-label">Item type</label>
+          <select id="meeting-kind" class="form-select">
+            <option value="event">Meeting</option>
+            <option value="task">Task</option>
+          </select>
+        </div>
+        <div>
+          <label for="meeting-priority" class="form-label">Priority</label>
+          <select id="meeting-priority" class="form-select">
+            <option value="normal">Normal</option>
+            <option value="high">High</option>
+            <option value="low">Low</option>
+          </select>
+        </div>
+      </div>
+      <label id="meeting-completed-wrap" class="qcal-check mt-3" hidden
+        ><input id="meeting-completed" type="checkbox" /> Completed</label
+      >
+      <div class="qcal-form-grid">
+        <div>
+          <label for="meeting-start" class="form-label">Starts</label
+          ><input type="datetime-local" id="meeting-start" class="form-control" required />
+        </div>
+        <div>
+          <label for="meeting-end" class="form-label">Ends</label
+          ><input type="datetime-local" id="meeting-end" class="form-control" required />
+        </div>
+      </div>
+      <div class="qcal-inline">
+        <label class="qcal-check"><input type="checkbox" id="meeting-all-day" /> All day</label
+        ><span id="meeting-timezone" class="small text-muted"></span>
+      </div>
+      <div data-outlook-only>
+        <label for="meeting-attendees" class="form-label">Participants</label
+        ><input
+          id="meeting-attendees"
+          class="form-control"
+          placeholder="Email addresses, separated by commas"
+          maxlength="4000"
+        />
+        <div class="qcal-inline">
+          <button type="button" id="meeting-availability" class="btn btn-outline-secondary btn-sm">
+            Check availability</button
+          ><span class="small text-muted">Availability depends on your organization.</span>
+        </div>
+        <div id="meeting-availability-results" role="status"></div>
+      </div>
+      <div class="qcal-form-grid">
+        <div>
+          <label for="meeting-location" class="form-label">Location</label
+          ><input
+            id="meeting-location"
+            class="form-control"
+            maxlength="500"
+            placeholder="Room or address"
+          />
+        </div>
+        <div data-outlook-only>
+          <label for="meeting-recurrence" class="form-label">Repeat</label
+          ><select id="meeting-recurrence" class="form-select">
+            <option value="">Does not repeat</option>
+            <option value="daily">Daily</option>
+            <option value="weekly">Weekly</option>
+            <option value="absoluteMonthly">Monthly</option>
+          </select>
+        </div>
+      </div>
+      <div class="qcal-form-grid">
+        <div id="meeting-repeat-end-wrap" hidden>
+          <label for="meeting-repeat-end" class="form-label">Repeat until</label
+          ><input id="meeting-repeat-end" type="date" class="form-control" />
+        </div>
+        <div id="meeting-scope-wrap" hidden>
+          <label for="meeting-scope" class="form-label">Apply to</label
+          ><select id="meeting-scope" class="form-select">
+            <option value="occurrence">This occurrence</option>
+            <option value="series">Entire series</option>
+          </select>
+        </div>
+      </div>
+      <div class="qcal-inline" data-outlook-only>
+        <label class="qcal-check"><input type="checkbox" id="meeting-teams" /> Teams meeting</label
+        ><label class="qcal-check"><input type="checkbox" id="meeting-private" /> Private</label>
+      </div>
+      <div class="qcal-form-grid" data-outlook-only>
+        <div>
+          <label for="meeting-show-as" class="form-label">Show as</label
+          ><select id="meeting-show-as" class="form-select">
+            <option value="busy">Busy</option>
+            <option value="free">Free</option>
+            <option value="tentative">Tentative</option>
+            <option value="oof">Out of office</option>
+            <option value="workingElsewhere">Working elsewhere</option>
+          </select>
+        </div>
+        <div>
+          <label for="meeting-reminder" class="form-label">Outlook reminder</label
+          ><select id="meeting-reminder" class="form-select">
+            <option value="-1">None</option>
+            <option value="0">At start</option>
+            <option value="5">5 minutes before</option>
+            <option value="15" selected>15 minutes before</option>
+            <option value="30">30 minutes before</option>
+            <option value="60">1 hour before</option>
+            <option value="1440">1 day before</option>
+          </select>
+        </div>
+      </div>
+      <label for="meeting-description" class="form-label">Description</label
+      ><textarea
+        id="meeting-description"
+        class="form-control"
+        rows="3"
+        maxlength="20000"
+      ></textarea>
+      <p id="meeting-description-hint" class="small text-muted" hidden>
+        Existing meeting descriptions and online meeting links are preserved.
+      </p>
+      <section data-local-only hidden>
+        <label for="meeting-project" class="form-label">Project (optional)</label>
+        <select id="meeting-project" class="form-select"></select>
+        <label for="meeting-notes" class="form-label">Personal notes</label>
+        <textarea id="meeting-notes" class="form-control" rows="3" maxlength="20000"></textarea>
+        <div class="qcal-inline qcal-document-heading">
+          <span class="form-label">Linked documents</span
+          ><button
+            id="meeting-link-document"
+            type="button"
+            class="btn btn-outline-secondary btn-sm"
+          >
+            + Link document
+          </button>
+        </div>
+        <div id="meeting-documents"></div>
+        <p class="qcal-footnote">Saved only in QualiFile. No invitations or reminders are sent.</p>
+      </section>
+    </div>
+    <footer>
+      <button type="button" id="meeting-save-draft" class="btn btn-outline-secondary">
+        Save local draft</button
+      ><button type="submit" id="meeting-submit" class="btn btn-primary">Create meeting</button>
+    </footer>
+  </form>
+</dialog>
+<dialog
+  id="calendar-confirm"
+  class="qcal-dialog qcal-small-dialog"
+  aria-labelledby="calendar-confirm-title"
+>
+  <header>
+    <h2 id="calendar-confirm-title">Confirm change</h2>
+    <button type="button" data-close-dialog class="btn qcal-close" aria-label="Close confirmation">
+      &#215;
+    </button>
+  </header>
+  <div class="qcal-dialog-body">
+    <p id="calendar-confirm-text"></p>
+    <label id="calendar-confirm-scope-wrap" hidden class="form-label"
+      >Apply to<select id="calendar-confirm-scope" class="form-select">
+        <option value="occurrence">This occurrence</option>
+        <option value="series">Entire series</option>
+      </select></label
+    >
+  </div>
+  <footer>
+    <button type="button" data-close-dialog class="btn btn-outline-secondary">Cancel</button
+    ><button type="button" id="calendar-confirm-yes" class="btn btn-primary">Confirm</button>
+  </footer>
+</dialog>
+<dialog id="calendar-drafts-dialog" class="qcal-dialog" aria-labelledby="calendar-drafts-title">
+  <header>
+    <h2 id="calendar-drafts-title">Local drafts</h2>
+    <button type="button" data-close-dialog class="btn qcal-close" aria-label="Close drafts">
+      &#215;
+    </button>
+  </header>
+  <div class="qcal-dialog-body">
+    <p class="small text-muted">Drafts are stored in QualiFile and are never sent automatically.</p>
+    <div id="calendar-drafts-list"></div>
+  </div>
+</dialog>
+<dialog
+  id="calendar-documents-dialog"
+  class="qcal-dialog"
+  aria-labelledby="calendar-documents-title"
+>
+  <header>
+    <h2 id="calendar-documents-title">Link a document</h2>
+    <button
+      type="button"
+      data-close-dialog
+      class="btn qcal-close"
+      aria-label="Close document picker"
+    >
+      &#215;
+    </button>
+  </header>
+  <div class="qcal-dialog-body">
+    <p class="small text-muted">
+      Choose a file from the current workspace. Only a local link is saved.
+    </p>
+    <div id="calendar-document-path" class="small text-muted"></div>
+    <div id="calendar-document-list"></div>
+  </div>
+</dialog>
+{% endblock %} {% block extra_scripts %} {% set vendor_prefix = 'dist/vendor/' if
+use_minified_assets else 'vendor/' %}
+<script
+  nonce="{{ csp_nonce }}"
+  src="{{ url_for('static', filename=vendor_prefix ~ 'fullcalendar/global.js') }}"
+></script>
+<script
+  nonce="{{ csp_nonce }}"
+  src="{{ url_for('static', filename=vendor_prefix ~ 'fullcalendar/theme.js') }}"
+></script>
+<script
+  type="module"
+  src="{{ url_for('static', filename=('dist/js/entrypoints/calendar_page.min.js' if use_minified_assets else 'js/entrypoints/calendar_page.js')) }}"
+></script>
+{% endblock %}

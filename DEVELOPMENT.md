@@ -11,8 +11,13 @@
 ## Run Locally
 
 ```bash
+python tools/portable/vendor_web_assets.py
 python -m flask --app run.py --debug run
 ```
+
+Run the asset preparation command with a network connection before the first source launch. It supplies the local calendar, PDF and annotation libraries. Portable downloads already include these files. To refresh the minified bundles, install `requirements/tools.txt` and run `python tools/build_assets.py`.
+
+Local calendars work without an account. See [Microsoft calendar setup](docs/calendar/MICROSOFT_SETUP.md) for Outlook ICS subscriptions and optional Graph connections.
 
 The app starts on `127.0.0.1:5000` by default and creates runtime data under
 the active instance/data directory.

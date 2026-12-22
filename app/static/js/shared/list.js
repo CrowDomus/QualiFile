@@ -1,4 +1,5 @@
-import { fetchList, handleError, openInDefaultApp, renameItem } from './api.js';
+import { fetchFileUrl, fetchList, handleError, openInDefaultApp, renameItem } from './api.js';
+import { fileKind, workspacePath, workspaceView } from './workspace_view.js';
 import {
   state,
   setSelection,
@@ -129,6 +130,7 @@ export async function loadList(includeSubfolders = false) {
   if (!tableBody) return;
   const pathChanged = lastLoadedPath !== state.currentPath;
   if (pathChanged) {
+    workspaceView.type = 'all';
     resetAdvancedScopeToCurrent({ shouldRender: false });
   }
   state.includeSubfolders = includeSubfolders;
@@ -212,6 +214,7 @@ function renderList() {
   }
   syncSelection(items);
   applyColumnVisibility();
+  document.dispatchEvent(new CustomEvent('qualifile:list-rendered', { detail: { items } }));
 }
 
 /** Render the table representation of items. */
@@ -464,6 +467,21 @@ function createTableRow(item, index, tagLookup) {
         <td data-column="created">${formatDate(item.created)}</td>
         <td data-column="modified">${formatDate(item.modified)}</td>
     `;
+  if (
+    workspaceView.mode === 'review' &&
+    !item.is_dir &&
+    /\.(png|jpe?g|gif|webp|bmp)$/i.test(item.path)
+  ) {
+    const image = document.createElement('img');
+    image.alt = '';
+    image.draggable = false;
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.className = 'qx-shot';
+    image.addEventListener('error', () => image.remove(), { once: true });
+    image.src = `${fetchFileUrl(item.path)}&v=${encodeURIComponent(item.modified || '')}`;
+    row.querySelector('.file-icon').append(image);
+  }
   row.addEventListener('click', (event) => handleSelection(event, item));
   row.addEventListener('dblclick', () => {
     void openItem(item);
@@ -607,8 +625,13 @@ function bindListEvents() {
     const key = checkbox.dataset.column;
     if (!key || key === 'name') return;
     checkbox.addEventListener('change', (event) => {
-      state.columns[key] = event.target.checked;
-      persistPreferences();
+      if (workspaceView.mode === 'files') {
+        workspaceView.columns[key] = event.target.checked;
+        document.dispatchEvent(new Event('qualifile:files-columns'));
+      } else {
+        state.columns[key] = event.target.checked;
+        persistPreferences();
+      }
       applyColumnVisibility();
       renderList();
     });
@@ -796,7 +819,7 @@ function renderAdvancedFilterTags() {
   });
 }
 
-function toggleAdvancedTag(tagId, element) {
+export function toggleAdvancedTag(tagId, element) {
   if (!tagId) return;
   const tags = new Set(state.filters.tags || []);
   if (tags.has(tagId)) {
@@ -874,7 +897,8 @@ async function handleAdvancedFilterChange(options = {}) {
   renderList();
 }
 
-function resetAdvancedFilters() {
+export function resetAdvancedFilters() {
+  workspaceView.type = 'all';
   state.filters = {
     scope: 'current',
     tags: [],
@@ -891,7 +915,7 @@ function resetAdvancedFilters() {
   updateAdvancedFilterStatusText();
 }
 
-function activeAdvancedFilterCount() {
+export function activeAdvancedFilterCount() {
   const filters = state.filters || {};
   const tagCount = Array.isArray(filters.tags) ? filters.tags.filter(Boolean).length : 0;
   const hasFolderQuery = Boolean(filters.folderName && filters.folderName.trim());
@@ -1101,7 +1125,7 @@ function updateViewMode(mode, persist = true) {
 }
 
 /** Filter items using search text and preferences. */
-function applyViewFilters() {
+export function applyViewFilters() {
   ensureFilterDefaults();
   const filterValue = (filterInput?.value || '').trim().toLowerCase();
   const filters = state.filters || {};
@@ -1113,7 +1137,11 @@ function applyViewFilters() {
     filters.modifiedTo
   );
   const listing = getActiveListing(filters.scope);
-  const combined = getCombinedItems(listing);
+  const allItems = getCombinedItems(listing);
+  const combined =
+    workspaceView.type === 'all'
+      ? allItems
+      : allItems.filter((item) => fileKind(item) === workspaceView.type);
   const hasAdvancedFilters = Boolean(
     requiredTags.length || folderQuery || afterDate || beforeDate || filters.scope === 'root'
   );
@@ -1435,8 +1463,11 @@ function compareItems(a, b, key) {
 }
 
 /** Show or hide columns based on preferences. */
-function applyColumnVisibility() {
-  const visibility = { ...state.columns, name: true };
+export function applyColumnVisibility() {
+  const visibility = {
+    ...(workspaceView.mode === 'files' ? workspaceView.columns : state.columns),
+    name: true,
+  };
   document.querySelectorAll('#file-table thead [data-column]').forEach((header) => {
     const key = header.dataset.column;
     if (!key) return;
@@ -1487,7 +1518,12 @@ function updateTagModeToggle() {
 
 /** Locate an item by its path. */
 function findItemByPath(path) {
-  return getCombinedItems().find((item) => item.path === path);
+  const items = getCombinedItems();
+  const exact = items.find((item) => item.path === path);
+  if (exact || typeof path !== 'string') return exact;
+  // Reveal links use forward slashes even when the listing contains Windows separators.
+  const target = workspacePath(path);
+  return items.find((item) => workspacePath(item.path) === target);
 }
 
 /** Render inline rename input for a row. */

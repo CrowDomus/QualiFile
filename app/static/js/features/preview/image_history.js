@@ -341,9 +341,13 @@ function refreshImages(path) {
   }
 }
 
+export function fetchVersions(path, options = {}) {
+  return requestJson(`${endpoint}/versions?path=${encodeURIComponent(path)}`, options);
+}
+
 export async function restoreImage(path) {
   const isPdf = /\.pdf$/i.test(path);
-  const data = await requestJson(`${endpoint}/versions?path=${encodeURIComponent(path)}`);
+  const data = await fetchVersions(path);
   if (!data.versions.length) {
     showToast('This file has no previous versions.');
     return;

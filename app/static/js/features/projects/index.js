@@ -1,6 +1,7 @@
 import { openFolderPicker } from '../filesystem/folder_picker.js';
 import { state, persistPreferences } from '../../shared/state.js';
 import { initTheme } from '../../shared/theme.js';
+import { observeViewport } from '../../shared/viewport.js';
 import {
   fetchProjectEntries,
   createProjectEntry,
@@ -9,6 +10,7 @@ import {
 } from './entries.js';
 import { createLinkedNote, ensureLinkedNotes, getLinkedNotesCache } from './linked_notes.js';
 import { openProjectFilePicker } from './file_picker.js';
+import { createProjectDesk } from './desk.js';
 import { requestJson } from '../../shared/api.js';
 import { initToast, showToast } from '../../shared/ui.js';
 import { pickReadableTextColor } from '../../shared/color-utils.js';
@@ -234,6 +236,8 @@ let currentPreviewMode = 'task';
 let showArchivedTasks = false;
 let lastSelectedProjectId = null;
 const previewEntriesCache = new Map();
+const entryRequests = new Map();
+let projectDesk = null;
 let taskFilters = {
   priority: '',
   status: '',
@@ -558,11 +562,13 @@ function getLayoutMode() {
 }
 
 function getAuxPlacement() {
+  if (projectDesk?.active()) return projectDesk.placement();
   const settings = getProjectSettings();
   return normalizeAuxPlacement(settings.auxPlacement, 'right');
 }
 
 function getAuxTab() {
+  if (projectDesk?.active()) return projectDesk.auxTab();
   const settings = getProjectSettings();
   return normalizeAuxTab(settings.auxTab, 'tasks');
 }
@@ -580,6 +586,7 @@ function isAuxPlacementBottom() {
 }
 
 function shouldShowTop() {
+  if (projectDesk?.active()) return true;
   return getLayoutMode() !== 'timeline';
 }
 
@@ -1754,6 +1761,7 @@ function buildTaskCard(projectId, task, options = {}) {
   }
   card.dataset.projectId = projectId;
   card.dataset.entryId = task.id || '';
+  card.pvRecord = task;
   card.dataset.entryType = 'task';
   const color = normalizeHexColor(task.color);
   if (color) {
@@ -1861,6 +1869,7 @@ function buildNoteCard(projectId, note, previewLineLimit) {
   card.className = 'projects-preview-card';
   card.dataset.projectId = projectId;
   card.dataset.entryId = note.id || '';
+  card.pvRecord = note;
   card.dataset.entryType = 'note';
   const color = normalizeHexColor(note.color);
   if (color) {
@@ -1900,6 +1909,7 @@ function buildLinkedNoteCard(projectId, linkedNote, previewLineLimit) {
   const isDir = Boolean(linkedNote?.is_dir);
   card.dataset.projectId = projectId;
   card.dataset.linkedNote = '1';
+  card.pvRecord = note;
   card.dataset.path = normalizedPath;
   card.dataset.isDir = isDir ? '1' : '0';
   const color = normalizeHexColor(note.color);
@@ -2556,18 +2566,29 @@ function renderNotesListForSelection(selectedIds, effectiveIds = selectedIds) {
   return list;
 }
 
-async function ensurePreviewEntriesForProjects(projectIds, force = false) {
+async function ensurePreviewEntriesForProjects(projectIds, force = false, background = false) {
   const targets = (projectIds || []).filter(Boolean);
   if (!targets.length) return;
   let showedLoading = false;
   const loaders = targets.map(async (projectId) => {
     if (!force && previewEntriesCache.has(projectId)) return;
-    if (!showedLoading) {
+    if (!force && entryRequests.has(projectId)) {
+      try {
+        await entryRequests.get(projectId);
+      } catch (error) {
+        if (!background) renderPreviewError(error?.message || 'Unable to load entries.');
+      }
+      return;
+    }
+    if (!background && !showedLoading) {
       renderPreviewLoading();
       showedLoading = true;
     }
+    const request = fetchProjectEntries(projectId);
+    entryRequests.set(projectId, request);
     try {
-      const payload = await fetchProjectEntries(projectId);
+      const payload = await request;
+      if (request !== entryRequests.get(projectId)) return;
       const entriesRaw = payload?.entries || payload || {};
       const tasks = Array.isArray(entriesRaw.tasks)
         ? entriesRaw.tasks
@@ -2584,7 +2605,9 @@ async function ensurePreviewEntriesForProjects(projectIds, force = false) {
         notes,
       });
     } catch (error) {
-      renderPreviewError(error?.message || 'Unable to load entries.');
+      if (!background) renderPreviewError(error?.message || 'Unable to load entries.');
+    } finally {
+      if (request === entryRequests.get(projectId)) entryRequests.delete(projectId);
     }
   });
   await Promise.all(loaders);
@@ -2592,12 +2615,13 @@ async function ensurePreviewEntriesForProjects(projectIds, force = false) {
 
 async function refreshPreviewForCurrentSelection(extraProjects = [], forceReload = true) {
   const selectedIds = getSelectedProjectIdsForPreview();
-  if (!selectedIds.length) return;
+  if (!selectedIds.length && !extraProjects.length) return;
   const effectiveIds = getEffectivePreviewProjectIds(selectedIds);
   const targets = new Set(effectiveIds);
   (extraProjects || []).forEach((id) => id && targets.add(id));
   await ensurePreviewEntriesForProjects([...targets], forceReload);
-  renderPreviewContentForSelection(selectedIds, effectiveIds);
+  projectDesk?.refresh();
+  renderPreviewContent();
   refreshTimeline(forceReload);
 }
 
@@ -3326,7 +3350,7 @@ function updatePreviewSelection() {
   currentPreviewProjectId = getActivePreviewProjectId();
   syncInlineComposerForSelection(selectedIds);
   const settings = getProjectSettings();
-  currentPreviewMode = settings.previewMode || currentPreviewMode;
+  currentPreviewMode = projectDesk?.previewMode() || settings.previewMode || currentPreviewMode;
   showArchivedTasks = !!settings.showArchivedTasks;
   applyProjectFilterAutoResets(prevIds, effectiveIds);
   previousPreviewScopeIds = new Set(effectiveIds);
@@ -3337,7 +3361,7 @@ function updatePreviewSelection() {
   Promise.all([
     ensurePreviewEntriesForProjects(effectiveIds),
     ensureLinkedNotesForSelection(selectedIds),
-  ]).then(() => renderPreviewContentForSelection(selectedIds, effectiveIds));
+  ]).then(() => renderPreviewContent());
 }
 
 function syncColumnCheckboxes(columnPrefs, isDualMode) {
@@ -3485,10 +3509,10 @@ function getVerticalMetrics() {
 }
 
 function clampHorizontalSizes(desiredProjectsWidth, availableWidth) {
-  const minProjects = MIN_PROJECTS_WIDTH;
-  const minPreview = MIN_PREVIEW_WIDTH;
-  const minTotal = minProjects + minPreview;
-  const total = Math.max(availableWidth, minTotal);
+  const total = Math.max(0, availableWidth);
+  const scale = Math.min(1, total / (MIN_PROJECTS_WIDTH + MIN_PREVIEW_WIDTH));
+  const minProjects = MIN_PROJECTS_WIDTH * scale;
+  const minPreview = MIN_PREVIEW_WIDTH * scale;
   let projectsWidth = Math.min(Math.max(desiredProjectsWidth, minProjects), total - minPreview);
   let previewWidth = total - projectsWidth;
   if (previewWidth < minPreview) {
@@ -3502,10 +3526,11 @@ function clampTimelineHeight(desiredHeight, availableHeight = null) {
   const metrics = availableHeight !== null ? { available: availableHeight } : getVerticalMetrics();
   const available = metrics?.available ?? desiredHeight;
   const minimumTotal = MIN_TOP_HEIGHT + MIN_TIMELINE_HEIGHT;
-  const total = Math.max(available, minimumTotal);
+  const total = Math.max(0, available);
+  const scale = Math.min(1, total / minimumTotal);
   let timelineHeight = Math.min(
-    Math.max(desiredHeight, MIN_TIMELINE_HEIGHT),
-    total - MIN_TOP_HEIGHT
+    Math.max(desiredHeight, MIN_TIMELINE_HEIGHT * scale),
+    total - MIN_TOP_HEIGHT * scale
   );
   return Math.round(timelineHeight);
 }
@@ -3596,11 +3621,14 @@ function getBottomPanelElement() {
 
 function applyProjectsLayout(layoutModeArg, columnPrefsArg, nestedArg) {
   const settings = getProjectSettings();
-  const auxPlacement = normalizeAuxPlacement(settings.auxPlacement, 'right');
-  const auxTab = normalizeAuxTab(settings.auxTab, 'tasks');
-  settings.auxPlacement = auxPlacement;
-  settings.auxTab = auxTab;
-  settings.previewPane = auxPlacement !== 'hidden' && auxTab === 'tasks';
+  const auxPlacement =
+    projectDesk?.placement() || normalizeAuxPlacement(settings.auxPlacement, 'right');
+  const auxTab = projectDesk?.auxTab() || normalizeAuxTab(settings.auxTab, 'tasks');
+  if (!projectDesk?.active()) {
+    settings.auxPlacement = auxPlacement;
+    settings.auxTab = auxTab;
+    settings.previewPane = auxPlacement !== 'hidden' && auxTab === 'tasks';
+  }
   const showTop = shouldShowTop();
   const auxVisible = auxPlacement !== 'hidden';
   const rightVisible = auxVisible && auxPlacement === 'right';
@@ -3840,7 +3868,7 @@ function setupLayoutControls() {
   verticalSplitter?.addEventListener('keydown', handleVerticalSplitterKeydown);
   horizontalSplitter?.addEventListener('pointerdown', handleHorizontalSplitterPointerDown);
   horizontalSplitter?.addEventListener('keydown', handleHorizontalSplitterKeydown);
-  window.addEventListener('resize', () => applyPaneSizeStyles());
+  observeViewport(projectsLayout, applyPaneSizeStyles);
 }
 
 function fillForm(project = null) {
@@ -3993,7 +4021,7 @@ async function saveProject(event) {
     if (payload.root_path && targetProjectId && tagImportSelection) {
       await runTagImportAfterSave(targetProjectId, tagImportSelection);
     }
-    await loadProjects();
+    await loadProjects(isEditing ? null : targetProjectId);
   } catch (error) {
     const message = error?.message || 'Unable to save project.';
     showToast(message, true);
@@ -4038,6 +4066,7 @@ async function setProjectArchived(project, archived) {
     refreshTimeline();
     updatePreviewSelection();
     showToast(archived ? 'Project archived' : 'Project restored');
+    projectDesk?.sync();
   } catch (error) {
     showToast(
       error?.message || (archived ? 'Unable to archive project.' : 'Unable to restore project.'),
@@ -4111,7 +4140,7 @@ async function handleTableClick(event) {
   }
 }
 
-async function loadProjects() {
+async function loadProjects(addedId = null) {
   try {
     const payload = await requestJson('/api/projects');
     projects = Array.isArray(payload?.projects) ? payload.projects : [];
@@ -4123,6 +4152,7 @@ async function loadProjects() {
     });
     updateTagImportSectionVisibility();
     renderTimelineProjectOptions();
+    projectDesk?.sync(addedId);
     refreshTimeline();
     updatePreviewSelection();
   } catch (error) {
@@ -5185,7 +5215,11 @@ function renderContextMenu(items) {
       clickEvent.stopPropagation();
       hideContextMenu();
       if (typeof item.action === 'function' && !item.disabled) {
-        await item.action();
+        try {
+          await item.action();
+        } catch (error) {
+          showToast(error?.message || 'Unable to complete this action.', true);
+        }
       }
     });
     entry.appendChild(button);
@@ -5826,6 +5860,48 @@ function init() {
   });
   document.addEventListener('qualifile:preview-refresh', () => {
     void refreshLinkedNotesForCurrentSelection(true);
+  });
+  projectDesk = createProjectDesk({
+    projects: () => projects,
+    entries: (id) => previewEntriesCache.get(id),
+    byId: projectById,
+    loadEntries: (ids) => ensurePreviewEntriesForProjects(ids, false, true),
+    reload: refreshPreviewForCurrentSelection,
+    selection: getSelectedProjectIdsForPreview,
+    select(ids, modern) {
+      selectedProjects = new Set(ids);
+      lastSelectedProjectId = ids[0] || null;
+      tableBody
+        .querySelectorAll('tr[data-project-id]')
+        .forEach((row) => setRowSelection(row, selectedProjects.has(row.dataset.projectId)));
+      updateSelectAllCheckbox();
+      if (!modern) currentPreviewMode = getProjectSettings().previewMode;
+      applyProjectsLayout();
+      updatePreviewSelection();
+    },
+    showArchived: () => getProjectSettings().showArchivedProjects,
+    setArchived(value) {
+      showArchivedProjectsToggle.checked = value;
+      showArchivedProjectsToggle.dispatchEvent(new Event('change'));
+    },
+    showFilters() {
+      if (!filtersVisible) previewFiltersToggleButton.click();
+    },
+    inline: isInlineProjectComposerEnabled,
+    edit: fillForm,
+    create: routeProjectEntryCreate,
+    editEntry: openEntryModalForEntry,
+    showNote: showNoteView,
+    showTask: showTaskView,
+    open: openProject,
+    reveal: openLinkedNoteInWorkspace,
+    hideMenu: hideContextMenu,
+    renderMenu: renderContextMenu,
+    positionMenu: positionContextMenu,
+    projectMenu: buildProjectRowMenu,
+    taskMenu: buildTaskContextMenu,
+    noteMenu: buildNoteContextMenu,
+    emptyMenu: buildEmptySpaceMenu,
   });
   loadProjects();
 }
