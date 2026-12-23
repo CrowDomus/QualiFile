@@ -105,7 +105,7 @@ def minify_js() -> None:
     return seen
 
 
-def minify_css() -> None:
+def minify_css() -> dict:
     dest_dir = DEST / "css"
     dest_dir.mkdir(parents=True, exist_ok=True)
     seen = {}
@@ -117,6 +117,8 @@ def minify_css() -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         raw = source.read_text(encoding="utf-8")
         minified = compress(raw)
+        # csscompressor joins the container name to the condition, producing an invalid function.
+        minified = re.sub(r"(@container\s+[\w-]+)\((?=(?:min|max)-)", r"\1 (", minified)
         target.write_text(minified, encoding="utf-8")
         seen[str(source.relative_to(ROOT))] = {
             "output": str(target.relative_to(ROOT)),

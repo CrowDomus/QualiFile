@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.6.1 - 2026-12-23
+
+- Place the project switcher, navigation and folder path on the left of the Workspace toolbar and file actions on the right. Move actions below the path when space is limited.
+- Open the parent folder menu on long paths. Hover over the current folder to see the full path.
+- Align file actions on the right of Preview and keep the controls within narrow panes.
+- Preserve responsive rules in the portable stylesheets. Refresh the interface gallery and offline tutorial.
+
 ## 1.6.0 - 2026-12-22
 
 - Navigate projects with Overview, My day and Board. Keep Classic for existing table and timeline workflows.

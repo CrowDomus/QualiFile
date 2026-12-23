@@ -91,7 +91,7 @@ function drawPath(crumbs) {
     if (index) crumbs.append(icon('right', 13));
     crumbs.append(step);
   }
-  crumbs.scrollLeft = crumbs.scrollWidth;
+  crumbs.lastElementChild.title = ['Root', ...parts].join(' / ');
 }
 
 function setStar(node, pinned, kind) {
@@ -350,6 +350,7 @@ export function initWorkspaceView({
     );
     setStar(folderPin, pinned(state.currentPath), 'folder');
     drawPath(crumbs);
+    shell.fitPath();
     drawTags();
     refreshSelection();
     refreshPreview();

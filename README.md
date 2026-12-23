@@ -18,31 +18,35 @@ packaging.
 
 ## Interface Preview
 
-Open a folder, choose a project and review its evidence without leaving QualiFile. These examples use synthetic data.
-
-### Projects
-
-Choose **By project** for the overview, tasks, notes, linked documents and timeline. **My day** groups upcoming work across projects. Drag tasks between columns on the [Board](.github/assets/readme/board.png), or choose **Classic** for the original table.
-
-![Project overview with open tasks, notes and recent documents](.github/assets/readme/projects-dashboard.png)
+These screenshots show QualiFile in the Dark+ theme with sample projects and documents.
 
 ### Workspace
 
-**Browse** keeps the tree, file list and preview together. Pin frequent items, combine type and tag filters, or step through files from the preview. Switch to [Review](.github/assets/readme/review.png) for a larger document or **Files** for a wide, sortable table. Layout still offers the original workspace.
+The project switcher and folder path share a toolbar with the file actions. On smaller screens the actions wrap below the path. Choose **…** to see parent folders when the full path does not fit.
 
-![Workspace with pinned files, tags and an image preview](.github/assets/readme/sc3.png)
+![Workspace with a project switcher, pinned files, tags and a PDF preview](.github/assets/readme/1.6.1/workspace.png)
+
+Keep the folder tree, list and preview together in **Browse**. Switch to [Review](.github/assets/readme/1.6.1/review.png) for a larger preview or **Files** for a wide, sortable table. The controls on the right of Preview let you open, annotate and inspect a file. Choose **Layout** to show individual panes or return to Classic.
+
+### Projects
+
+Use **By project** for tasks, notes, linked documents and the timeline. **My day** groups upcoming work across projects. Drag tasks between columns on the [Board](.github/assets/readme/1.6.1/board.png), or choose **Classic** for the original table.
+
+![Project overview with open tasks, pinned notes and recent documents](.github/assets/readme/1.6.1/projects.png)
 
 ### Calendar
 
 Keep local meetings and tasks alongside optional Outlook calendars. Local items can include a project, notes and multiple linked documents. Published Outlook ICS subscriptions are read-only. Keep subscription links private. Microsoft Graph connectivity requires a configured application and permissions from the organization. Editing is optional.
 
-![A week with two local calendars](.github/assets/readme/calendar.png)
+![Week view with three local calendars](.github/assets/readme/1.6.1/calendar.png)
 
-### Start and customize
+### Sync and settings
 
-Select a browser in the [Windows launch dialog](.github/assets/readme/startup.png), then [choose a workspace](.github/assets/readme/workspace-selection.png). In Settings, press **Ctrl + /** to find a preference, select a result and press Enter to jump to the control.
+Check project snapshots and recent activity in [Git Sync Manager](.github/assets/readme/1.6.1/sync.png). In Settings, press **Ctrl + /** to find a preference, select a result and press Enter to jump to the control.
 
-![Settings with grouped navigation, search and theme previews](.github/assets/readme/sc4.png)
+![Settings with grouped navigation, theme previews and Workspace toolbar preferences](.github/assets/readme/1.6.1/settings.png)
+
+On first launch, select a browser in the [Windows launch dialog](.github/assets/readme/startup.png), then [choose a workspace](.github/assets/readme/workspace-selection.png).
 
 ## Requirements
 
@@ -77,11 +81,11 @@ build_portable.bat
 build_portable_embedded.bat
 ```
 
-Download the packaged builds for the `v1.6.0` release:
+Download [QualiFile v1.6.1](https://github.com/CrowDomus/QualiFile/releases/tag/v1.6.1) for Windows.
 
-- [QualiFile Portable](https://github.com/CrowDomus/QualiFile/releases/download/v1.6.0/QualiFile_Portable.zip)
-- [QualiFile Portable Embedded](https://github.com/CrowDomus/QualiFile/releases/download/v1.6.0/QualiFile_Portable_Embedded.zip)
-- [SHA-256 checksums](https://github.com/CrowDomus/QualiFile/releases/download/v1.6.0/SHA256SUMS.txt)
+- [QualiFile Portable](https://github.com/CrowDomus/QualiFile/releases/download/v1.6.1/QualiFile_Portable.zip)
+- [QualiFile Portable Embedded](https://github.com/CrowDomus/QualiFile/releases/download/v1.6.1/QualiFile_Portable_Embedded.zip)
+- [SHA-256 checksums](https://github.com/CrowDomus/QualiFile/releases/download/v1.6.1/SHA256SUMS.txt)
 
 Portable builds bundle minified frontend assets, the user tutorial, and
 vendored offline web assets under `dist/`.

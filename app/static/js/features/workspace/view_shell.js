@@ -103,7 +103,40 @@ export function createWorkspaceShell() {
   toolbar.prepend(modes);
   const project = byId('workspace-linked-project-wrap');
   const crumbs = part('div', 'crumb');
-  const path = part('div', 'path', crumbs, button('pinFolder', 'star', 'Pin current folder'));
+  const parents = part('div', 'parents');
+  parents.classList.add('dropdown');
+  const toggle = element('button', 'qx-btn', '…');
+  toggle.type = 'button';
+  toggle.title = 'Parent folders';
+  toggle.setAttribute('aria-label', toggle.title);
+  toggle.setAttribute('aria-expanded', 'false');
+  toggle.dataset.bsToggle = 'dropdown';
+  const menu = element('div', 'dropdown-menu');
+  parents.append(toggle, menu);
+  const path = part(
+    'div',
+    'path',
+    parents,
+    crumbs,
+    button('pinFolder', 'star', 'Pin current folder')
+  );
+  // Measure the full trail in its own space. The actions never depend on folder names.
+  function fitPath() {
+    if (!path.clientWidth) return;
+    path.classList.remove('qx-collapsed');
+    const collapse = crumbs.childElementCount > 1 && crumbs.scrollWidth > crumbs.clientWidth;
+    path.classList.toggle('qx-collapsed', collapse);
+    if (!collapse) globalThis.bootstrap?.Dropdown.getInstance(toggle)?.hide();
+  }
+  new ResizeObserver(fitPath).observe(path);
+  toggle.addEventListener('show.bs.dropdown', () => {
+    menu.replaceChildren();
+    for (const step of crumbs.querySelectorAll('button:not(:last-child)')) {
+      const item = step.cloneNode(true);
+      item.className = 'dropdown-item';
+      menu.append(item);
+    }
+  });
   const actions = byId('toolbar-actions'),
     status = byId('status-pill');
   const selected = part('span', 'selected');
@@ -129,7 +162,7 @@ export function createWorkspaceShell() {
   );
   preview.insertBefore(pager, preview.lastElementChild);
   const ribbon = part('div', 'ribbon', path);
-  root.before(ribbon);
+  tools.append(ribbon);
   root.after(foot);
   const types = part('div', 'types');
   for (const [kind, label] of Object.entries({
@@ -247,5 +280,18 @@ export function createWorkspaceShell() {
       pager.append(fullscreen, clear);
     }
   }
-  return { crumbs, selected, modes, pager, types, other, empty, count, facts, info, arrange };
+  return {
+    crumbs,
+    fitPath,
+    selected,
+    modes,
+    pager,
+    types,
+    other,
+    empty,
+    count,
+    facts,
+    info,
+    arrange,
+  };
 }
